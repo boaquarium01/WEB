@@ -4,10 +4,11 @@ import EmailField from '../../components/EmailField.astro';
 import PasswordRules from '../../components/PasswordRules.astro';
 import { safeLocalRedirect } from '../../lib/auth/policies.js';
 import { getServerEnv } from '../../lib/env';
+import { oauthErrorMessage } from '../../lib/auth/oauth-errors';
 
 export const prerender = false;
 
-const error = Astro.url.searchParams.get('error');
+const error = oauthErrorMessage(Astro.url.searchParams.get('error'));
 const next = safeLocalRedirect(Astro.url.searchParams.get('next'), Astro.url.origin);
 const authEnv = getServerEnv();
 const googleEnabled = Boolean(authEnv.GOOGLE_CLIENT_ID && authEnv.GOOGLE_CLIENT_SECRET);
@@ -59,6 +60,7 @@ const loginHref = next && next !== '/account' ? `/account/login?next=${encodeURI
 </AccountLayout>
 
 <script>
+	import { readyForSocialLogin } from '../../scripts/oauthGuard';
 	import { normalizeTaiwanMobile, passwordPolicyMessage } from '../../lib/auth/policies.js';
 
 	const form = document.getElementById('register-form') as HTMLFormElement | null;
@@ -88,13 +90,14 @@ const loginHref = next && next !== '/account' ? `/account/login?next=${encodeURI
 
 	for (const button of document.querySelectorAll<HTMLButtonElement>('[data-provider]')) {
 		button.addEventListener('click', async () => {
+			if (!readyForSocialLogin(setStatus)) return;
 			button.disabled = true;
 			// 不另外跳出文字列，改由按鈕本身顯示前往中的動畫
 			button.classList.add('is-redirecting');
 			button.setAttribute('aria-busy', 'true');
 			try {
 				const { authClient } = await import('../../lib/auth/client');
-				const result = await authClient.signIn.social({ provider: button.dataset.provider!, callbackURL: `/account/complete-profile?next=${encodeURIComponent(next)}` });
+				const result = await authClient.signIn.social({ provider: button.dataset.provider!, callbackURL: `/account/complete-profile?next=${encodeURIComponent(next)}`, errorCallbackURL: `/account/register?next=${encodeURIComponent(next)}` });
 				if (result.error) throw new Error();
 			} catch {
 				button.classList.remove('is-redirecting');

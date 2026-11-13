@@ -84,6 +84,8 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
 </Layout>
 
 <script>
+	import { readyForSocialLogin } from '../../../scripts/oauthGuard';
+	import { oauthErrorMessage } from '../../../lib/auth/oauth-errors';
 	import { normalizeTaiwanMobile } from '../../../lib/auth/policies.js';
 
 	const form = document.getElementById('admin-login-form') as HTMLFormElement | null;
@@ -93,6 +95,7 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
 	const emailInput = document.getElementById('admin-login-email') as HTMLInputElement | null;
 	const passwordInput = document.getElementById('admin-login-password') as HTMLInputElement | null;
 
+	const oauthError = new URLSearchParams(window.location.search).get('error');
 	const setStatus = (message: string, isError = false) => {
 		if (!status) return;
 		status.textContent = message;
@@ -148,15 +151,18 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
 		}
 	});
 
+	if (oauthError) setStatus(oauthErrorMessage(oauthError) ?? '', true);
+
 	for (const button of document.querySelectorAll<HTMLButtonElement>('[data-provider]')) {
 		button.addEventListener('click', async () => {
+			if (!readyForSocialLogin(setStatus)) return;
 			button.disabled = true;
 			// 不另外跳出文字列，改由按鈕本身顯示前往中的動畫
 			button.classList.add('is-redirecting');
 			button.setAttribute('aria-busy', 'true');
 			try {
 				const { authClient } = await import('../../../lib/auth/client');
-				const result = await authClient.signIn.social({ provider: button.dataset.provider!, callbackURL: next });
+				const result = await authClient.signIn.social({ provider: button.dataset.provider!, callbackURL: next, errorCallbackURL: window.location.pathname + window.location.search.replace(/([?&])error=[^&]*&?/, '$1') });
 				if (result.error) throw new Error();
 			} catch {
 				button.classList.remove('is-redirecting');
