@@ -595,6 +595,36 @@ export const pushSubscriptions = pgTable(
 	],
 );
 
+/** 後台自訂推播（例如新魚到貨、特價活動） */
+export const pushCampaigns = pgTable('push_campaigns', {
+	id: uuid('id').defaultRandom().primaryKey(),
+	title: text('title').notNull(),
+	body: text('body').notNull(),
+	url: text('url').notNull(),
+	createdBy: text('created_by'),
+	createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+	sentAt: timestamp('sent_at', { withTimezone: true }),
+	targetCount: integer('target_count').notNull().default(0),
+	sentCount: integer('sent_count').notNull().default(0),
+	failedCount: integer('failed_count').notNull().default(0),
+});
+
+/** 每則推播送到每台裝置的紀錄：送出、裝置顯示、點擊 */
+export const pushDeliveries = pgTable(
+	'push_deliveries',
+	{
+		id: uuid('id').defaultRandom().primaryKey(),
+		campaignId: uuid('campaign_id').notNull().references(() => pushCampaigns.id, { onDelete: 'cascade' }),
+		subscriptionId: uuid('subscription_id').references(() => pushSubscriptions.id, { onDelete: 'set null' }),
+		userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
+		status: text('status').notNull(),
+		sentAt: timestamp('sent_at', { withTimezone: true }).notNull().defaultNow(),
+		shownAt: timestamp('shown_at', { withTimezone: true }),
+		clickedAt: timestamp('clicked_at', { withTimezone: true }),
+	},
+	(table) => [index('push_deliveries_campaign_idx').on(table.campaignId)],
+);
+
 export const ordersRelations = relations(orders, ({ one, many }) => ({
 	user: one(user, {
 		fields: [orders.userId],

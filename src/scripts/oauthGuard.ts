@@ -12,10 +12,48 @@ export function detectInAppBrowser(ua = navigator.userAgent): InApp {
 	return null;
 }
 
+/**
+ * 主畫面 App（iPhone 加入主畫面）用 Google／LINE 登入時，登入是在 App 上方另開的瀏覽視窗完成的，
+ * 底下的頁面不會自己更新。回到頁面（切回 App、關掉登入視窗）時檢查一次登入狀態，已登入就直接前往下一步。
+ */
+export function continueWhenSignedIn(target: string): void {
+	let checking = false;
+	const check = async () => {
+		if (checking || document.visibilityState !== 'visible') return;
+		checking = true;
+		try {
+			const response = await fetch('/api/auth/get-session', { credentials: 'same-origin', cache: 'no-store' });
+			const session = response.ok ? await response.json().catch(() => null) : null;
+			if (session?.user) {
+				try { sessionStorage.removeItem('oauth-pending'); } catch { /* 無痕模式 */ }
+				window.location.replace(target);
+			}
+		} catch {
+			/* 網路不穩時下次回到頁面再檢查 */
+		} finally {
+			checking = false;
+		}
+	};
+	document.addEventListener('visibilitychange', check);
+	window.addEventListener('focus', check);
+	window.addEventListener('pageshow', (event) => { if (event.persisted) void check(); });
+	// 已開始社群登入、但頁面一直開著（登入視窗疊在上面）時，每 3 秒檢查一次，最多 5 分鐘
+	let ticks = 0;
+	const timer = window.setInterval(() => {
+		if (++ticks > 100) { window.clearInterval(timer); return; }
+		let pending = false;
+		try { pending = sessionStorage.getItem('oauth-pending') === '1'; } catch { /* 無痕模式 */ }
+		if (pending) void check();
+	}, 3000);
+}
+
 /** 回傳 true 才繼續社群登入；false 表示已改開外部瀏覽器或已顯示提示 */
 export function readyForSocialLogin(setStatus: (message: string, isError?: boolean) => void): boolean {
 	const app = detectInAppBrowser();
-	if (!app) return true;
+	if (!app) {
+		try { sessionStorage.setItem('oauth-pending', '1'); } catch { /* 無痕模式 */ }
+		return true;
+	}
 	if (app === 'line') {
 		const url = new URL(window.location.href);
 		url.searchParams.set('openExternalBrowser', '1');

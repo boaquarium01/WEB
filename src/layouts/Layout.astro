@@ -89,7 +89,7 @@ const twitterCard = ogImage ? 'summary_large_image' : 'summary';
 		/>
 		<slot name="head" />
 	</head>
-	<body>
+	<body data-signed-in={Astro.locals.user ? '1' : '0'}>
 		{/* 頂部公告條（後台「首頁陳列」可編輯；後台頁面不顯示） */}
 		{!isAdminRoute && <AnnouncementBar />}
 		<slot />
@@ -118,6 +118,24 @@ const twitterCard = ogImage ? 'summary_large_image' : 'summary';
 			import { initFloatingButtons } from '../scripts/floatingButtons';
 
 			initFloatingButtons();
+
+			// 主畫面 App：Google／LINE 登入是在上方另開的視窗完成，回到 App 時若已登入就重新整理，讓會員狀態立刻顯示
+			const standalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+			if (standalone && document.body.dataset.signedIn === '0') {
+				let busy = false;
+				const refreshIfSignedIn = async () => {
+					if (busy || document.visibilityState !== 'visible' || document.body.dataset.signedIn !== '0') return;
+					busy = true;
+					try {
+						const response = await fetch('/api/auth/get-session', { credentials: 'same-origin', cache: 'no-store' });
+						const session = response.ok ? await response.json().catch(() => null) : null;
+						if (session?.user) { document.body.dataset.signedIn = '1'; window.location.reload(); }
+					} catch { /* 下次回到 App 再檢查 */ } finally { busy = false; }
+				};
+				document.addEventListener('visibilitychange', refreshIfSignedIn);
+				window.addEventListener('focus', refreshIfSignedIn);
+				window.addEventListener('pageshow', (event) => { if (event.persisted) void refreshIfSignedIn(); });
+			}
 
 			const runReveal = () => initScrollReveal();
 			runReveal();

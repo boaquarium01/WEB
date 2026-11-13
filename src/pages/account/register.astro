@@ -60,7 +60,7 @@ const loginHref = next && next !== '/account' ? `/account/login?next=${encodeURI
 </AccountLayout>
 
 <script>
-	import { readyForSocialLogin } from '../../scripts/oauthGuard';
+	import { continueWhenSignedIn, readyForSocialLogin } from '../../scripts/oauthGuard';
 	import { normalizeTaiwanMobile, passwordPolicyMessage } from '../../lib/auth/policies.js';
 
 	const form = document.getElementById('register-form') as HTMLFormElement | null;
@@ -87,6 +87,9 @@ const loginHref = next && next !== '/account' ? `/account/login?next=${encodeURI
 			toggle.innerHTML = showing ? '<i class="fa-regular fa-eye" aria-hidden="true"></i>' : '<i class="fa-regular fa-eye-slash" aria-hidden="true"></i>';
 		});
 	}
+
+	// 主畫面 App 在上方登入視窗完成登入後，回到這頁自動繼續
+	continueWhenSignedIn(`/account/complete-profile?next=${encodeURIComponent(next)}`);
 
 	for (const button of document.querySelectorAll<HTMLButtonElement>('[data-provider]')) {
 		button.addEventListener('click', async () => {

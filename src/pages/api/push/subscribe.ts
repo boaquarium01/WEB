@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { hasSameOrigin, jsonError, jsonOk, requireUser } from '../../../lib/http';
-import { isPushConfigured, removePushSubscription, savePushSubscription, type BrowserSubscription } from '../../../lib/services/push';
+import { isPushConfigured, removePushSubscription, savePushSubscription, sendWelcomePush, type BrowserSubscription } from '../../../lib/services/push';
 
 export const prerender = false;
 
@@ -17,6 +17,11 @@ export const POST: APIRoute = async (context) => {
 		return jsonError('訂閱資料不正確');
 	}
 	await savePushSubscription(user.id, sub, context.request.headers.get('user-agent')?.slice(0, 300) ?? null);
+	// 訂閱成功後先推一則「訂閱成功」通知；在背景送出，不拖慢回應
+	const welcome = sendWelcomePush(sub).catch((error) => console.error('[push] welcome', error));
+	const cfContext = (context.locals as { cfContext?: { waitUntil(promise: Promise<unknown>): void } }).cfContext;
+	if (cfContext?.waitUntil) cfContext.waitUntil(welcome);
+	else await welcome;
 	return jsonOk({ subscribed: true });
 };
 

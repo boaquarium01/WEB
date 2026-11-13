@@ -24,7 +24,7 @@ const publicKey = getVapidPublicKey();
 		<span class="push-optin__icon" aria-hidden="true"><i class="fa-solid fa-bell"></i></span>
 		<div class="push-optin__text">
 			<strong data-push-title>{title}</strong>
-			<span data-push-desc>確認收款、出貨時，手機會跳出通知</span>
+			<span data-push-desc>訂單進度、新魚到貨與優惠活動，手機會跳出通知</span>
 		</div>
 		<button type="button" class="push-optin__btn btn-plain" data-push-toggle>開啟通知</button>
 		<div class="push-optin__guide" data-push-guide hidden>
@@ -75,8 +75,8 @@ const publicKey = getVapidPublicKey();
 			button.disabled = state === 'denied' || state === 'unsupported';
 			button.hidden = state === 'in-app';
 			const text: Record<State, [string, string]> = {
-				off: ['開啟通知', '確認收款、出貨時，手機會跳出通知'],
-				on: ['已開啟', '確認收款、出貨時會通知這台裝置（再按一次可關閉）'],
+				off: ['開啟通知', '訂單進度、新魚到貨與優惠活動，手機會跳出通知'],
+				on: ['已開啟', '訂單進度與優惠活動會通知這台裝置（再按一次可關閉）'],
 				denied: ['已封鎖', '通知被瀏覽器封鎖了，請到瀏覽器設定允許本網站通知'],
 				'ios-install': ['我加好了', 'iPhone 需要先把網站加入主畫面才能收到通知'],
 				'in-app': ['', '請用 Safari 或 Chrome 開啟本頁，才能開啟通知'],

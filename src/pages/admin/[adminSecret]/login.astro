@@ -84,7 +84,7 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
 </Layout>
 
 <script>
-	import { readyForSocialLogin } from '../../../scripts/oauthGuard';
+	import { continueWhenSignedIn, readyForSocialLogin } from '../../../scripts/oauthGuard';
 	import { oauthErrorMessage } from '../../../lib/auth/oauth-errors';
 	import { normalizeTaiwanMobile } from '../../../lib/auth/policies.js';
 
@@ -152,6 +152,9 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
 	});
 
 	if (oauthError) setStatus(oauthErrorMessage(oauthError) ?? '', true);
+
+	// 主畫面 App 在上方登入視窗完成登入後，回到這頁自動繼續
+	continueWhenSignedIn(next);
 
 	for (const button of document.querySelectorAll<HTMLButtonElement>('[data-provider]')) {
 		button.addEventListener('click', async () => {

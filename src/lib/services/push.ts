@@ -38,16 +38,49 @@ function vapidJwk(): JsonWebKey {
 
 export type BrowserSubscription = { endpoint: string; keys: { p256dh: string; auth: string } };
 
+/** 開啟通知＝訂單通知＋優惠通知（後台「通知」頁可個別關閉） */
 export async function savePushSubscription(userId: string, subscription: BrowserSubscription, userAgent: string | null): Promise<void> {
 	const db = getDb();
 	await db
 		.insert(pushSubscriptions)
-		.values({ userId, endpoint: subscription.endpoint, p256dh: subscription.keys.p256dh, auth: subscription.keys.auth, userAgent, wantsOrder: true })
+		.values({ userId, endpoint: subscription.endpoint, p256dh: subscription.keys.p256dh, auth: subscription.keys.auth, userAgent, wantsOrder: true, wantsPromo: true })
 		// 同一台裝置換了登入帳號時，訂閱改歸目前的會員
 		.onConflictDoUpdate({
 			target: pushSubscriptions.endpoint,
-			set: { userId, p256dh: subscription.keys.p256dh, auth: subscription.keys.auth, userAgent, wantsOrder: true },
+			set: { userId, p256dh: subscription.keys.p256dh, auth: subscription.keys.auth, userAgent, wantsOrder: true, wantsPromo: true },
 		});
+}
+
+export type PushTarget = { endpoint: string; p256dh: string; auth: string };
+export type PushResult = 'sent' | 'failed' | 'gone';
+
+/** 送一則推播到一台裝置；404／410 代表裝置已取消授權 */
+export async function deliverPush(target: PushTarget, payload: Record<string, unknown>): Promise<PushResult> {
+	try {
+		const { endpoint, headers, body } = await buildPushHTTPRequest({
+			privateJWK: vapidJwk(),
+			subscription: { endpoint: target.endpoint as `https://${string}`, keys: { p256dh: target.p256dh, auth: target.auth } },
+			message: { payload: { icon: '/web-app-manifest-192x192.png', badge: '/favicon-96x96.png', ...payload }, adminContact: (readEnv('VAPID_SUBJECT') || 'mailto:noreply@example.com') as `mailto:${string}`, options: { ttl: 60 * 60 * 23 } },
+		});
+		const response = await fetch(endpoint, { method: 'POST', headers, body, signal: AbortSignal.timeout(5000) });
+		if (response.ok) return 'sent';
+		if (response.status === 404 || response.status === 410) return 'gone';
+		console.error('[push] 發送失敗：', response.status);
+		return 'failed';
+	} catch (error) {
+		console.error('[push] 發送失敗：', error);
+		return 'failed';
+	}
+}
+
+/** 剛訂閱成功：馬上送一則「訂閱成功」到這台裝置 */
+export async function sendWelcomePush(subscription: BrowserSubscription): Promise<boolean> {
+	if (!isPushConfigured()) return false;
+	const result = await deliverPush(
+		{ endpoint: subscription.endpoint, p256dh: subscription.keys.p256dh, auth: subscription.keys.auth },
+		{ title: '水博館水族｜通知已開啟 🎉', body: '訂閱成功！之後訂單進度、新魚到貨與優惠活動都會通知您。', url: '/account/orders', tag: 'welcome' },
+	);
+	return result === 'sent';
 }
 
 export async function removePushSubscription(userId: string, endpoint: string): Promise<void> {

@@ -1,0 +1,292 @@
+---
+/** 通知：自訂推播（測試／正式發送）、歷史推播與成效（送達、顯示、點擊、點擊率）、訂閱者管理 */
+import AdminLayout from '../../../../layouts/AdminLayout.astro';
+import { getAdminBasePath, isValidAdminSecretParam } from '../../../../lib/admin/path';
+import { isPushConfigured } from '../../../../lib/services/push';
+import {
+	campaignRecipients, deleteCampaign, deleteSubscriber, deviceLabel, listCampaigns, listSubscribers,
+	normalizeCampaign, sendCampaign, sendTestCampaign, setSubscriberFlags,
+} from '../../../../lib/services/push-campaigns';
+
+export const prerender = false;
+
+if (!isValidAdminSecretParam(Astro.params.adminSecret)) {
+	return new Response(null, { status: 404, statusText: 'Not Found' });
+}
+
+const base = getAdminBasePath();
+const pagePath = `${base}/shop/notifications`;
+const tab = (['send', 'history', 'subscribers'] as const).find((t) => t === Astro.url.searchParams.get('tab')) ?? 'send';
+const configured = isPushConfigured();
+let error: string | null = null;
+let message: string | null = null;
+let draft = { title: '', body: '', url: '/' };
+
+if (Astro.request.method === 'POST') {
+	const form = await Astro.request.formData();
+	const intent = String(form.get('intent') ?? '');
+	const id = String(form.get('id') ?? '');
+	try {
+		if (intent === 'test' || intent === 'send') {
+			draft = { title: String(form.get('title') ?? ''), body: String(form.get('body') ?? ''), url: String(form.get('url') ?? '') };
+			const input = normalizeCampaign(draft, Astro.url.origin);
+			if (intent === 'test') {
+				const sent = await sendTestCampaign(Astro.locals.user!.id, input);
+				message = sent ? `已送出測試通知到您的 ${sent} 台裝置，請看看手機。` : '測試通知沒有送達，請確認裝置仍開著通知。';
+			} else {
+				const result = await sendCampaign(input, Astro.locals.user?.name ?? Astro.locals.user?.email ?? null);
+				return Astro.redirect(`${pagePath}?tab=history&campaign=${result.id}&sent=${result.sent}&failed=${result.failed}`, 303);
+			}
+		} else if (intent === 'toggle-order' || intent === 'toggle-promo') {
+			const on = form.get('value') === '1';
+			await setSubscriberFlags(id, intent === 'toggle-order' ? { wantsOrder: on } : { wantsPromo: on });
+			return Astro.redirect(`${pagePath}?tab=subscribers`, 303);
+		} else if (intent === 'delete-sub') {
+			await deleteSubscriber(id);
+			return Astro.redirect(`${pagePath}?tab=subscribers&removed=1`, 303);
+		} else if (intent === 'delete-campaign') {
+			await deleteCampaign(id);
+			return Astro.redirect(`${pagePath}?tab=history&deleted=1`, 303);
+		}
+	} catch (e) {
+		error = e instanceof Error ? e.message : '操作失敗，請稍後再試';
+	}
+}
+
+const q = Astro.url.searchParams;
+if (q.get('sent')) message = `推播已送出：成功 ${q.get('sent')} 台${Number(q.get('failed')) ? `，失敗 ${q.get('failed')} 台` : ''}。`;
+if (q.get('removed')) message = '已移除這台裝置的訂閱。';
+if (q.get('deleted')) message = '已刪除這則推播紀錄。';
+
+const [subscribers, campaigns] = await Promise.all([listSubscribers(), listCampaigns()]);
+const promoCount = subscribers.filter((s) => s.wantsPromo).length;
+const openCampaignId = q.get('campaign');
+const openCampaign = campaigns.find((c) => c.id === openCampaignId) ?? null;
+const recipients = openCampaign ? await campaignRecipients(openCampaign.id) : [];
+
+const fmt = (date: Date | null) => date ? new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(date) : '—';
+const rate = (part: number, whole: number) => (whole > 0 ? `${Math.round((part / whole) * 100)}%` : '—');
+const who = (r: { name: string | null; email: string | null; phone: string | null }) => r.name || r.phone || (r.email && !r.email.endsWith('.invalid') ? r.email : '') || '（已刪除的會員）';
+const BODY_HINT = "每週新增極品特選\"專業，用心，苛求完美\"";
+const tabHref = (t: string) => `${pagePath}?tab=${t}`;
+---
+
+<AdminLayout title="通知">
+	<header class="head page-heading">
+		<div class="heading-row"><div><h1>通知</h1><p>發送推播到顧客手機（例如新魚到貨、特價活動），並查看送達與點擊成效。</p></div></div>
+	</header>
+
+	{!configured && <p class="notice error">推播金鑰（VAPID）尚未設定，暫時無法發送。</p>}
+	{message && <p class="notice success" role="status">{message}</p>}
+	{error && <p class="notice error" role="alert">{error}</p>}
+
+	<nav class="tabs" aria-label="通知分頁">
+		<a href={tabHref('send')} class:list={[{ active: tab === 'send' }]}><i class="fa-solid fa-paper-plane" aria-hidden="true"></i>發送推播</a>
+		<a href={tabHref('history')} class:list={[{ active: tab === 'history' }]}><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>歷史推播<span>{campaigns.length}</span></a>
+		<a href={tabHref('subscribers')} class:list={[{ active: tab === 'subscribers' }]}><i class="fa-solid fa-users" aria-hidden="true"></i>訂閱者<span>{subscribers.length}</span></a>
+	</nav>
+
+	{tab === 'send' && (
+		<section class="card send-card">
+			<form id="campaign-form" method="post" action={`${pagePath}?tab=send`} data-confirm={`確定發送給 ${promoCount} 台接收優惠通知的裝置？\n送出後無法收回。`}>
+				<input type="hidden" name="intent" value="send" />
+				<div class="send-grid">
+					<div class="fields">
+						<label>標題<input name="title" required maxlength="50" value={draft.title} placeholder="本週新進魚隻到貨！" data-count="50" /></label>
+						<label>內容<textarea name="body" required maxlength="150" rows="3" placeholder={BODY_HINT} data-count="150">{draft.body}</textarea></label>
+						<label>點入連結<input name="url" required value={draft.url} placeholder="/promo/weekly-fish" inputmode="url" autocapitalize="off" spellcheck="false" />
+							<small>顧客點通知後開啟的頁面，填本站路徑（例如 <code>/product/xxx</code>、<code>/promo/xxx</code>）或本站完整網址。</small>
+						</label>
+					</div>
+					<div class="preview" aria-hidden="true">
+						<small>預覽</small>
+						<div class="toast">
+							<img src="/web-app-manifest-192x192.png" alt="" width="36" height="36" />
+							<div><strong data-preview-title>{draft.title || '本週新進魚隻到貨！'}</strong><p data-preview-body>{draft.body || "每週新增極品特選\"專業，用心，苛求完美\""}</p></div>
+						</div>
+						<p class="reach">會送到 <b>{promoCount}</b> 台接收優惠通知的裝置</p>
+					</div>
+				</div>
+				<footer>
+					<button type="button" class="ghost" id="test-btn" disabled={!configured}><i class="fa-solid fa-mobile-screen" aria-hidden="true"></i>先送給自己測試</button>
+					<button type="submit" class="primary" disabled={!configured || promoCount === 0}><i class="fa-solid fa-paper-plane" aria-hidden="true"></i>發送推播</button>
+				</footer>
+			</form>
+			<form id="test-form" method="post" action={`${pagePath}?tab=send`} hidden>
+				<input type="hidden" name="intent" value="test" />
+				<input type="hidden" name="title" /><input type="hidden" name="body" /><input type="hidden" name="url" />
+			</form>
+		</section>
+	)}
+
+	{tab === 'history' && (
+		campaigns.length === 0 ? <p class="empty">還沒有發送過推播。</p> : (
+			<section class="history">
+				{campaigns.map((c) => (
+					<article class:list={['card', 'campaign', { open: c.id === openCampaignId }]}>
+						<a class="campaign-main" href={c.id === openCampaignId ? tabHref('history') : `${tabHref('history')}&campaign=${c.id}`}>
+							<div class="campaign-text">
+								<strong>{c.title}</strong>
+								<p>{c.body}</p>
+								<small>{fmt(c.sentAt ?? c.createdAt)}・連結 {c.url}</small>
+							</div>
+							<dl class="metrics">
+								<div><dt>送達</dt><dd>{c.sentCount}<small>/{c.targetCount}</small></dd></div>
+								<div><dt>顯示</dt><dd>{c.shownCount}</dd></div>
+								<div><dt>點擊</dt><dd>{c.clickCount}</dd></div>
+								<div class="rate"><dt>點擊率</dt><dd>{rate(c.clickCount, c.sentCount)}</dd></div>
+							</dl>
+						</a>
+						{c.id === openCampaignId && (
+							<div class="recipients">
+								<table>
+									<thead><tr><th>會員</th><th>送達</th><th>顯示</th><th>點擊</th></tr></thead>
+									<tbody>
+										{recipients.map((r) => (
+											<tr>
+												<td>{who(r)}</td>
+												<td>{r.status === 'sent' ? <span class="ok">✓</span> : <span class="bad">{r.status === 'gone' ? '已失效' : '失敗'}</span>}</td>
+												<td>{r.shownAt ? fmt(r.shownAt) : '—'}</td>
+												<td>{r.clickedAt ? <b>{fmt(r.clickedAt)}</b> : '—'}</td>
+											</tr>
+										))}
+									</tbody>
+								</table>
+								<form method="post" action={`${pagePath}?tab=history`} data-confirm="確定刪除這則推播的紀錄？（已送出的通知不受影響）" data-confirm-danger>
+									<input type="hidden" name="intent" value="delete-campaign" /><input type="hidden" name="id" value={c.id} />
+									<button type="submit" class="text-danger">刪除紀錄</button>
+								</form>
+							</div>
+						)}
+					</article>
+				))}
+				<p class="footnote">「送達」是推播服務已收下；「顯示」是顧客裝置實際跳出通知；點擊率＝點擊 ÷ 送達。</p>
+			</section>
+		)
+	)}
+
+	{tab === 'subscribers' && (
+		subscribers.length === 0 ? <p class="empty">目前還沒有顧客開啟通知。顧客可在「我的訂單」頁開啟。</p> : (
+			<section class="card subs">
+				{subscribers.map((s) => (
+					<div class="sub-row">
+						<div class="sub-who">
+							<strong>{who(s)}</strong>
+							<small>{deviceLabel(s.userAgent)}・{fmt(s.createdAt)} 訂閱{s.lastSentAt ? `・最近通知 ${fmt(s.lastSentAt)}` : ''}</small>
+						</div>
+						<div class="sub-flags">
+							<form method="post" action={`${pagePath}?tab=subscribers`}>
+								<input type="hidden" name="intent" value="toggle-order" /><input type="hidden" name="id" value={s.id} /><input type="hidden" name="value" value={s.wantsOrder ? '0' : '1'} />
+								<button type="submit" class:list={['flag', { on: s.wantsOrder }]} aria-pressed={s.wantsOrder ? 'true' : 'false'}>訂單通知</button>
+							</form>
+							<form method="post" action={`${pagePath}?tab=subscribers`}>
+								<input type="hidden" name="intent" value="toggle-promo" /><input type="hidden" name="id" value={s.id} /><input type="hidden" name="value" value={s.wantsPromo ? '0' : '1'} />
+								<button type="submit" class:list={['flag', { on: s.wantsPromo }]} aria-pressed={s.wantsPromo ? 'true' : 'false'}>優惠通知</button>
+							</form>
+							<form method="post" action={`${pagePath}?tab=subscribers`} data-confirm={`確定移除「${who(s)}」這台裝置的訂閱？\n顧客之後要重新開啟通知才會收到。`} data-confirm-danger>
+								<input type="hidden" name="intent" value="delete-sub" /><input type="hidden" name="id" value={s.id} />
+								<button type="submit" class="icon-del" aria-label="移除訂閱"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
+							</form>
+						</div>
+					</div>
+				))}
+			</section>
+		)
+	)}
+</AdminLayout>
+
+<script>
+	const form = document.getElementById('campaign-form') as HTMLFormElement | null;
+	const testForm = document.getElementById('test-form') as HTMLFormElement | null;
+	if (form && testForm) {
+		const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement;
+		const title = document.querySelector('[data-preview-title]')!;
+		const body = document.querySelector('[data-preview-body]')!;
+		const sync = () => {
+			title.textContent = field('title').value || '本週新進魚隻到貨！';
+			body.textContent = field('body').value || "每週新增極品特選\"專業，用心，苛求完美\"";
+		};
+		form.addEventListener('input', sync);
+		document.getElementById('test-btn')?.addEventListener('click', () => {
+			if (!form.reportValidity()) return;
+			for (const name of ['title', 'body', 'url']) (testForm.elements.namedItem(name) as HTMLInputElement).value = field(name).value;
+			testForm.submit();
+		});
+	}
+</script>
+
+<style>
+	.heading-row p { margin: 8px 0 0; color: var(--commerce-muted); font-size: 14px; }
+	.notice { margin: 0 0 14px; padding: 12px 15px; border-radius: 10px; font-size: 14px; }
+	.notice.success { background: #edf8f1; color: #28734b; }
+	.notice.error { background: #fff0ee; color: #a8433a; }
+	.tabs { display: flex; gap: 6px; margin: 0 0 14px; padding: 4px; border: 1px solid var(--commerce-line); border-radius: 12px; background: #fff; }
+	.tabs a { display: inline-flex; flex: 1; align-items: center; justify-content: center; gap: 6px; min-height: 40px; border-radius: 9px; color: #52676b; font-size: 14px; font-weight: 700; text-decoration: none; }
+	.tabs a span { min-width: 20px; padding: 1px 6px; border-radius: 999px; background: #eef2f1; font-size: 11px; text-align: center; }
+	.tabs a.active { background: var(--commerce-primary-soft, #e7f0ef); color: var(--commerce-primary-dark); }
+	.card { margin-bottom: 12px; border: 1px solid var(--commerce-line); border-radius: 16px; background: #fff; box-shadow: var(--commerce-shadow); }
+	.send-card form { padding: 18px; }
+	.send-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(240px, 1fr); gap: 20px; }
+	.fields { display: grid; gap: 14px; }
+	.fields label { display: grid; gap: 6px; color: #334155; font-size: 14px; font-weight: 700; }
+	.fields input, .fields textarea { width: 100%; box-sizing: border-box; min-height: 44px; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; font-size: 15px; font-weight: 500; }
+	.fields textarea { resize: vertical; line-height: 1.5; }
+	.fields input:focus, .fields textarea:focus { outline: none; border-color: #0f766e; box-shadow: 0 0 0 3px rgba(15, 118, 110, .15); }
+	.fields small { color: var(--commerce-muted); font-size: 12.5px; font-weight: 500; line-height: 1.5; }
+	.fields code { padding: 0 4px; border-radius: 4px; background: #f1f5f4; }
+	.preview { display: grid; align-content: start; gap: 8px; padding: 14px; border-radius: 14px; background: linear-gradient(160deg, #e9f1ef, #f5f8f7); }
+	.preview > small { color: var(--commerce-muted); font-size: 12px; font-weight: 700; }
+	.toast { display: flex; gap: 10px; padding: 12px; border-radius: 14px; background: rgba(255, 255, 255, .92); box-shadow: 0 6px 18px rgba(20, 60, 55, .12); }
+	.toast img { flex: none; border-radius: 8px; }
+	.toast strong { display: block; color: #111827; font-size: 14px; }
+	.toast p { margin: 2px 0 0; color: #374151; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+	.reach { margin: 0; color: #52676b; font-size: 13px; }
+	.reach b { color: var(--commerce-primary-dark); }
+	.send-card footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+	.primary, .ghost { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 18px; border-radius: 10px; font: inherit; font-size: 14px; font-weight: 750; cursor: pointer; }
+	.primary { border: 0; background: var(--commerce-primary); color: #fff; }
+	.ghost { border: 1px solid var(--commerce-line); background: #fff; color: #334155; }
+	.primary:disabled, .ghost:disabled { opacity: .5; cursor: not-allowed; }
+	.empty { padding: 28px 16px; border: 1px dashed var(--commerce-line); border-radius: 14px; background: #fff; color: var(--commerce-muted); text-align: center; }
+	.campaign-main { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 14px 16px; color: inherit; text-decoration: none; }
+	.campaign-text strong { color: var(--commerce-ink); font-size: 15px; }
+	.campaign-text p { margin: 3px 0; color: #475569; font-size: 13.5px; overflow-wrap: anywhere; }
+	.campaign-text small { color: var(--commerce-muted); font-size: 12px; overflow-wrap: anywhere; }
+	.metrics { display: grid; grid-template-columns: repeat(4, auto); gap: 14px; margin: 0; }
+	.metrics div { text-align: center; }
+	.metrics dt { color: var(--commerce-muted); font-size: 11.5px; font-weight: 700; }
+	.metrics dd { margin: 2px 0 0; color: var(--commerce-ink); font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+	.metrics dd small { color: var(--commerce-muted); font-size: 12px; font-weight: 600; }
+	.metrics .rate dd { color: var(--commerce-primary-dark); }
+	.campaign.open { border-color: var(--commerce-primary); }
+	.recipients { padding: 0 16px 14px; border-top: 1px solid #eef2f1; }
+	.recipients table { width: 100%; margin-top: 10px; border-collapse: collapse; font-size: 13.5px; }
+	.recipients th { padding: 6px 4px; color: var(--commerce-muted); font-size: 12px; text-align: left; }
+	.recipients td { padding: 8px 4px; border-top: 1px solid #f1f4f3; font-variant-numeric: tabular-nums; }
+	.ok { color: #15803d; font-weight: 800; }
+	.bad { color: #b45309; font-size: 12px; }
+	.text-danger { margin-top: 10px; padding: 6px 0; border: 0; background: none; color: #b4443a; font: inherit; font-size: 13px; cursor: pointer; }
+	.footnote { margin: 4px 2px 0; color: var(--commerce-muted); font-size: 12.5px; }
+	.subs { padding: 4px 16px; }
+	.sub-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; }
+	.sub-row + .sub-row { border-top: 1px solid #eef2f1; }
+	.sub-who { display: grid; gap: 2px; min-width: 0; }
+	.sub-who strong { font-size: 14.5px; }
+	.sub-who small { color: var(--commerce-muted); font-size: 12px; }
+	.sub-flags { display: flex; flex: none; align-items: center; gap: 6px; }
+	.flag { min-height: 34px; padding: 0 11px; border: 1px solid var(--commerce-line); border-radius: 999px; background: #fff; color: #94a3b8; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+	.flag.on { border-color: #a3d0c4; background: #e7f4f0; color: #17695e; }
+	.icon-del { display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 9px; background: none; color: #b4443a; cursor: pointer; }
+	.icon-del:hover { background: #fff0ee; }
+	@media (max-width: 760px) {
+		.send-grid { grid-template-columns: 1fr; }
+		.send-card footer { flex-direction: column-reverse; }
+		.send-card footer button { justify-content: center; width: 100%; }
+		.campaign-main { grid-template-columns: 1fr; }
+		.metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); padding-top: 10px; border-top: 1px solid #f1f4f3; }
+		.sub-row { flex-direction: column; align-items: stretch; }
+		.sub-flags { justify-content: flex-start; }
+		.tabs a { font-size: 13px; gap: 4px; }
+		.tabs a i { display: none; }
+	}
+</style>
