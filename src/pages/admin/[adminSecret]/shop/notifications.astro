@@ -234,10 +234,10 @@ const tabHref = (t: string) => `${pagePath}?tab=${t}`;
 	.fields input:focus, .fields textarea:focus { outline: none; border-color: #0f766e; box-shadow: 0 0 0 3px rgba(15, 118, 110, .15); }
 	.fields small { color: var(--commerce-muted); font-size: 12.5px; font-weight: 500; line-height: 1.5; }
 	.fields code { padding: 0 4px; border-radius: 4px; background: #f1f5f4; }
-	.preview { display: grid; align-content: start; gap: 8px; padding: 14px; border-radius: 14px; background: linear-gradient(160deg, #e9f1ef, #f5f8f7); }
+	.preview { display: grid; align-content: start; gap: 8px; padding: 0; background: none; }
 	.preview > small { color: var(--commerce-muted); font-size: 12px; font-weight: 700; }
-	.toast { display: flex; gap: 10px; padding: 12px; border-radius: 14px; background: rgba(255, 255, 255, .92); box-shadow: 0 6px 18px rgba(20, 60, 55, .12); }
-	.toast img { flex: none; border-radius: 8px; }
+	.toast { display: flex; align-items: center; gap: 12px; border: 1px solid #e5ecea; padding: 12px; border-radius: 14px; background: rgba(255, 255, 255, .92); box-shadow: 0 6px 18px rgba(20, 60, 55, .12); }
+	.toast img { flex: none; align-self: center; width: 36px; height: 36px; object-fit: contain; border-radius: 8px; }
 	.toast strong { display: block; color: #111827; font-size: 14px; }
 	.toast p { margin: 2px 0 0; color: #374151; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
 	.reach { margin: 0; color: #52676b; font-size: 13px; }
