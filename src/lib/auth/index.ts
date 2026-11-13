@@ -102,10 +102,27 @@ function createAuth() {
 				allowDifferentEmails: true,
 				allowUnlinkingAll: false,
 			},
+			// 內建的「同一瀏覽器」檢查改由下方 hooks 自己做：主畫面 App 開始的登入，
+			// 授權常在 LINE／Chrome 完成（不同瀏覽器），只對這種登入放寬；一般登入照樣嚴格比對。
+			skipStateCookieCheck: true,
 		},
-		// 註冊、重設、修改、設定密碼一律套用同一份密碼規則（見 policies.js）
 		hooks: {
 			before: createAuthMiddleware(async (ctx) => {
+				if (ctx.path.startsWith('/callback/')) {
+					const state = String(ctx.query?.state ?? ctx.body?.state ?? '');
+					if (!state) return;
+					const cookieState = await ctx.getSignedCookie(ctx.context.createAuthCookie('state').name, ctx.context.secret);
+					if (cookieState === state) return;
+					// 沒有對應的 cookie：只允許「主畫面 App 登入交接」的流程（登入完成頁是 /account/app-login-done）
+					const record = await ctx.context.internalAdapter.findVerificationValue(state).catch(() => null);
+					let data: { callbackURL?: string; errorURL?: string } = {};
+					try { data = record ? JSON.parse(record.value) : {}; } catch { /* 資料格式不對就當作不允許 */ }
+					if (String(data.callbackURL ?? '').includes('/account/app-login-done')) return;
+					const errorURL = new URL(data.errorURL || '/account/login', ctx.context.baseURL);
+					errorURL.searchParams.set('error', 'state_mismatch');
+					throw ctx.redirect(errorURL.toString());
+				}
+				// 註冊、重設、修改、設定密碼一律套用同一份密碼規則（見 policies.js）
 				const field = ctx.path === '/sign-up/email' ? 'password' : ['/reset-password', '/change-password', '/set-password'].includes(ctx.path) ? 'newPassword' : null;
 				if (!field) return;
 				const message = passwordPolicyMessage(String(ctx.body?.[field] ?? ''));
