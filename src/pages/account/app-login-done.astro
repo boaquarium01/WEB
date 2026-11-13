@@ -1,0 +1,45 @@
+---
+/**
+ * 主畫面 App 社群登入的「登入完成」頁：LINE／Google 授權完會回到這裡（可能是在 Safari 或 LINE 裡開）。
+ * 記下交接紀錄，讓主畫面 App 回來時自動登入；若本頁就在 App 裡開啟，直接前往下一步。
+ */
+import AccountLayout from '../../layouts/AccountLayout.astro';
+import { getAuth } from '../../lib/auth';
+import { safeLocalRedirect } from '../../lib/auth/policies.js';
+
+export const prerender = false;
+
+const next = safeLocalRedirect(Astro.url.searchParams.get('next'), Astro.url.origin) || '/account';
+const h = String(Astro.url.searchParams.get('h') ?? '').toLowerCase();
+
+if (!Astro.locals.user) {
+	return Astro.redirect(`/account/login?next=${encodeURIComponent(next)}&error=state_mismatch`);
+}
+if (/^[0-9a-f]{64}$/.test(h)) {
+	await getAuth().api.appHandoffComplete({ body: { h }, headers: Astro.request.headers }).catch((error: unknown) => console.error('[app-handoff] complete', error));
+}
+---
+
+<AccountLayout title="登入成功｜水博館水族">
+	<section class="done" data-next={next}>
+		<span class="done__icon" aria-hidden="true"><i class="fa-solid fa-circle-check"></i></span>
+		<h1>登入成功</h1>
+		<p>請回到手機主畫面的<strong>「水博館水族」App</strong>，會自動完成登入。</p>
+		<a class="done__btn" href={next}>在這個瀏覽器繼續</a>
+	</section>
+</AccountLayout>
+
+<script>
+	// 本頁若就在主畫面 App 裡開啟（登入沒有跳出 App），直接前往下一步
+	const standalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+	const next = document.querySelector<HTMLElement>('.done')?.dataset.next || '/account';
+	if (standalone) window.location.replace(next);
+</script>
+
+<style>
+	.done { display: grid; justify-items: center; gap: 10px; padding: 40px 8px 24px; text-align: center; }
+	.done__icon { color: #0f766e; font-size: 48px; }
+	.done h1 { margin: 4px 0 0; font-size: 22px; }
+	.done p { max-width: 320px; margin: 0; color: #475569; font-size: 15px; line-height: 1.7; }
+	.done__btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; margin-top: 12px; padding: 0 18px; border: 1px solid #cbd5e1; border-radius: 10px; color: #334155; font-size: 14px; font-weight: 700; text-decoration: none; }
+</style>

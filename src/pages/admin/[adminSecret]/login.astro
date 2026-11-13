@@ -84,7 +84,7 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
 </Layout>
 
 <script>
-	import { continueWhenSignedIn, readyForSocialLogin } from '../../../scripts/oauthGuard';
+	import { continueWhenSignedIn, readyForSocialLogin, resumeAppHandoff, socialCallbackURL } from '../../../scripts/oauthGuard';
 	import { oauthErrorMessage } from '../../../lib/auth/oauth-errors';
 	import { normalizeTaiwanMobile } from '../../../lib/auth/policies.js';
 
@@ -154,6 +154,7 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
 	if (oauthError) setStatus(oauthErrorMessage(oauthError) ?? '', true);
 
 	// 主畫面 App 在上方登入視窗完成登入後，回到這頁自動繼續
+	resumeAppHandoff();
 	continueWhenSignedIn(next);
 
 	for (const button of document.querySelectorAll<HTMLButtonElement>('[data-provider]')) {
@@ -165,8 +166,10 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
 			button.setAttribute('aria-busy', 'true');
 			try {
 				const { authClient } = await import('../../../lib/auth/client');
-				const result = await authClient.signIn.social({ provider: button.dataset.provider!, callbackURL: next, errorCallbackURL: window.location.pathname + window.location.search.replace(/([?&])error=[^&]*&?/, '$1') });
+				const result = await authClient.signIn.social({ provider: button.dataset.provider!, callbackURL: await socialCallbackURL(next), errorCallbackURL: window.location.pathname + window.location.search.replace(/([?&])error=[^&]*&?/, '$1') });
 				if (result.error) throw new Error();
+				// 主畫面 App：登入可能在 LINE／Safari 完成，回到 App 時自動領取登入狀態
+				resumeAppHandoff();
 			} catch {
 				button.classList.remove('is-redirecting');
 				button.removeAttribute('aria-busy');

@@ -116,8 +116,11 @@ const twitterCard = ogImage ? 'summary_large_image' : 'summary';
 		<script>
 			import { initScrollReveal } from '../scripts/initScrollReveal';
 			import { initFloatingButtons } from '../scripts/floatingButtons';
+			import { resumeAppHandoff } from '../scripts/oauthGuard';
 
 			initFloatingButtons();
+			// 主畫面 App：社群登入在 LINE／Safari 完成後，回到 App 任一頁都會自動領取登入狀態
+			resumeAppHandoff();
 
 			// 主畫面 App：Google／LINE 登入是在上方另開的視窗完成，回到 App 時若已登入就重新整理，讓會員狀態立刻顯示
 			const standalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;

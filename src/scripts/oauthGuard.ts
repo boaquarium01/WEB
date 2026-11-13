@@ -47,6 +47,68 @@ export function continueWhenSignedIn(target: string): void {
 	}, 3000);
 }
 
+// ── 主畫面 App 登入交接（見 src/lib/auth/app-handoff.ts） ──
+
+const HANDOFF_KEY = 'app-login-handoff';
+type Handoff = { s: string; next: string; at: number };
+
+export function isStandaloneApp(): boolean {
+	return window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+}
+
+const hex = (bytes: ArrayBuffer | Uint8Array) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+/**
+ * 社群登入的「登入完成」網址。主畫面 App 才走交接：產生密碼 s 存在 App 裡，網址只帶 SHA-256(s)；
+ * 一般瀏覽器直接回傳原本的 next。
+ */
+export async function socialCallbackURL(next: string): Promise<string> {
+	if (!isStandaloneApp()) return next;
+	try {
+		const s = hex(crypto.getRandomValues(new Uint8Array(32)));
+		const h = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+		localStorage.setItem(HANDOFF_KEY, JSON.stringify({ s, next, at: Date.now() } satisfies Handoff));
+		return `/account/app-login-done?h=${h}&next=${encodeURIComponent(next)}`;
+	} catch {
+		return next;
+	}
+}
+
+/** 主畫面 App：有進行中的登入交接時，回到 App 就領取登入狀態，成功後前往下一步（10 分鐘內有效） */
+export function resumeAppHandoff(): void {
+	if (!isStandaloneApp()) return;
+	const read = (): Handoff | null => {
+		try {
+			const data = JSON.parse(localStorage.getItem(HANDOFF_KEY) ?? 'null') as Handoff | null;
+			if (data && Date.now() - data.at < 10 * 60 * 1000) return data;
+			localStorage.removeItem(HANDOFF_KEY);
+		} catch { /* 無痕模式 */ }
+		return null;
+	};
+	if (!read()) return;
+	let busy = false;
+	const claim = async () => {
+		const data = read();
+		if (!data || busy || document.visibilityState !== 'visible') return;
+		busy = true;
+		try {
+			const response = await fetch('/api/auth/app-handoff/claim', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ s: data.s }) });
+			const result = response.ok ? await response.json().catch(() => null) : null;
+			if (result?.status === 'ok' || result?.status === 'expired') localStorage.removeItem(HANDOFF_KEY);
+			if (result?.status === 'ok') window.location.replace(data.next);
+		} catch {
+			/* 網路不穩時稍後再試 */
+		} finally {
+			busy = false;
+		}
+	};
+	document.addEventListener('visibilitychange', claim);
+	window.addEventListener('focus', claim);
+	window.addEventListener('pageshow', () => void claim());
+	const timer = window.setInterval(() => (read() ? void claim() : window.clearInterval(timer)), 2500);
+	void claim();
+}
+
 /** 回傳 true 才繼續社群登入；false 表示已改開外部瀏覽器或已顯示提示 */
 export function readyForSocialLogin(setStatus: (message: string, isError?: boolean) => void): boolean {
 	const app = detectInAppBrowser();

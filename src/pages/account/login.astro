@@ -53,7 +53,7 @@ const registerHref = next && next !== '/account' ? `/account/register?next=${enc
 </AccountLayout>
 
 <script>
-	import { continueWhenSignedIn, readyForSocialLogin } from '../../scripts/oauthGuard';
+	import { continueWhenSignedIn, readyForSocialLogin, resumeAppHandoff, socialCallbackURL } from '../../scripts/oauthGuard';
 	import { normalizeTaiwanMobile } from '../../lib/auth/policies.js';
 
 	const form = document.getElementById('login-form') as HTMLFormElement | null;
@@ -71,6 +71,7 @@ const registerHref = next && next !== '/account' ? `/account/register?next=${enc
 	};
 
 	// 主畫面 App 在上方登入視窗完成登入後，回到這頁自動繼續
+	resumeAppHandoff();
 	continueWhenSignedIn(`/account/complete-profile?next=${encodeURIComponent(next)}`);
 
 	for (const button of document.querySelectorAll<HTMLButtonElement>('[data-provider]')) {
@@ -82,8 +83,10 @@ const registerHref = next && next !== '/account' ? `/account/register?next=${enc
 			button.setAttribute('aria-busy', 'true');
 			try {
 				const { authClient } = await import('../../lib/auth/client');
-				const result = await authClient.signIn.social({ provider: button.dataset.provider!, callbackURL: `/account/complete-profile?next=${encodeURIComponent(next)}`, errorCallbackURL: `/account/login?next=${encodeURIComponent(next)}` });
+				const result = await authClient.signIn.social({ provider: button.dataset.provider!, callbackURL: await socialCallbackURL(`/account/complete-profile?next=${encodeURIComponent(next)}`), errorCallbackURL: `/account/login?next=${encodeURIComponent(next)}` });
 				if (result.error) throw new Error();
+				// 主畫面 App：登入可能在 LINE／Safari 完成，回到 App 時自動領取登入狀態
+				resumeAppHandoff();
 			} catch {
 				button.classList.remove('is-redirecting');
 				button.removeAttribute('aria-busy');

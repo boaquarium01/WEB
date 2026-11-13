@@ -12,6 +12,7 @@ import { sendAuthEmail } from '../email/adapter';
 import { passwordResetEmail, verificationOtpEmail } from '../email/templates';
 import { ensureCustomerForUser } from '../services/customer';
 import { isSyntheticProviderEmail, passwordPolicyMessage } from './policies.js';
+import { appHandoff } from './app-handoff';
 
 function createAuth() {
 	const env = getServerEnv();
@@ -71,6 +72,7 @@ function createAuth() {
 			} : {}),
 		},
 		plugins: [
+			appHandoff(),
 			...(lineProvider ? [genericOAuth({ config: [lineProvider] })] : []),
 			emailOTP({
 				otpLength: 6,
