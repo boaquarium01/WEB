@@ -1,4 +1,5 @@
 ---
+import type { PermissionKey } from '../lib/admin/permissions';
 /** Shared shell for the official website administration workspace. */
 import Layout from './Layout.astro';
 import { getAdminBasePath } from '../lib/admin/path';
@@ -17,7 +18,7 @@ const path = Astro.url.pathname;
 const base = getAdminBasePath();
 const shop = `${base}/shop`;
 
-const links = [
+const allLinks = [
 	{ href: shop, label: '營運總覽', icon: 'fa-chart-pie', match: (p: string) => p === shop || p === `${shop}/` },
 	{ href: `${shop}/orders`, label: '訂單管理', icon: 'fa-receipt', match: (p: string) => p.includes('/shop/orders') },
 	{ href: `${base}/dashboard?model=product`, label: '商品管理', icon: 'fa-box-open', match: (p: string) => p.includes('/dashboard') || p.includes('/shop/products') || p.includes('/shop/inventory') },
@@ -39,6 +40,13 @@ try {
 }
 const badgeFor = (href: string) => (href === `${shop}/orders` && pendingOrders > 0 ? (pendingOrders > 99 ? '99+' : String(pendingOrders)) : '');
 /** 手機底部分頁列：常用三項＋更多 */
+/** 依權限隱藏選單（夥伴看不到沒有權限的功能） */
+const linkPermission: Record<string, PermissionKey> = { '/shop/orders': 'orders', '/dashboard': 'products', '/shop/members': 'members', '/shop/home-display': 'homeDisplay', '/shop/operations': 'revenue', '/shop/notifications': 'notifications', '/shop/discounts': 'discounts', '/shop/shipping': 'shipping', '/shop/admins': 'admins' };
+const permissions = Astro.locals.adminPermissions ?? new Set();
+const links = allLinks.filter((link) => {
+	const key = Object.entries(linkPermission).find(([suffix]) => link.href.split('?')[0].endsWith(suffix))?.[1];
+	return !key || permissions.has(key);
+});
 const tabLinks = links.slice(0, 3);
 const moreLinks = links.slice(3);
 const moreActive = moreLinks.some((link) => link.match(path));

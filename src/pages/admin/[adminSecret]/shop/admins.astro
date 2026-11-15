@@ -2,6 +2,8 @@
 import AdminLayout from '../../../../layouts/AdminLayout.astro';
 import { getAdminBasePath, isValidAdminSecretParam } from '../../../../lib/admin/path';
 import { addAdmin, listAdmins, removeAdmin } from '../../../../lib/services/admin-users';
+import { PERMISSIONS, getPartnerPermissions, savePartnerPermissions } from '../../../../lib/admin/permissions';
+import { listAuditLogs } from '../../../../lib/admin/audit';
 
 export const prerender = false;
 
@@ -21,20 +23,31 @@ if (Astro.request.method === 'POST') {
 	const form = await Astro.request.formData();
 	const intent = String(form.get('intent') ?? '');
 	try {
-		if (!isOwner) throw new Error('只有總管理員可以新增或移除管理員');
-		if (intent === 'add') {
+		if (!isOwner) throw new Error('只有總管理員可以修改夥伴與權限');
+		// 儲存成功後轉回本頁（重新整理不會再送出一次，也不會重複記錄）
+		if (intent === 'permissions') {
+			await savePartnerPermissions(form.getAll('allow').map(String), myEmail);
+			return Astro.redirect(`${pagePath}?done=permissions`, 303);
+		} else if (intent === 'add') {
 			await addAdmin({ email: String(form.get('email') ?? ''), note: String(form.get('note') ?? ''), createdBy: myEmail });
-			message = '已新增管理員，對方用這個 Email 的會員帳號登入就能進後台';
+			return Astro.redirect(`${pagePath}?done=add`, 303);
 		} else if (intent === 'remove') {
 			const email = String(form.get('email') ?? '');
 			if (email.toLowerCase() === myEmail) throw new Error('不能移除自己');
 			await removeAdmin(email);
-			message = '已移除管理員';
+			return Astro.redirect(`${pagePath}?done=remove`, 303);
 		}
 	} catch (cause) {
 		error = cause instanceof Error ? cause.message : '儲存失敗';
 	}
 }
+
+const doneMessages: Record<string, string> = {
+	permissions: '夥伴權限已更新，夥伴重新整理頁面後就會套用（最慢 30 秒）',
+	add: '已新增夥伴，對方用這個 Email 的會員帳號登入就能進後台',
+	remove: '已移除夥伴',
+};
+message = message ?? doneMessages[Astro.url.searchParams.get('done') ?? ''] ?? null;
 
 let admins: Awaited<ReturnType<typeof listAdmins>> = [];
 try {
@@ -42,12 +55,29 @@ try {
 } catch {
 	error = error ?? '管理員名單暫時無法讀取，請稍後再試';
 }
+const partnerAllowed = await getPartnerPermissions();
+const logActor = String(Astro.url.searchParams.get('actor') ?? '');
+const logDays = [7, 30, 90, 365].includes(Number(Astro.url.searchParams.get('days'))) ? Number(Astro.url.searchParams.get('days')) : 7;
+const logPage = Math.max(1, Number(Astro.url.searchParams.get('page')) || 1);
+let logs: Awaited<ReturnType<typeof listAuditLogs>> = { rows: [], total: 0, page: 1, pageSize: 50 };
+try {
+	logs = await listAuditLogs({ actor: logActor || undefined, days: logDays, page: logPage });
+} catch {
+	error = error ?? '操作紀錄暫時無法讀取';
+}
+const logTime = new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+const logHref = (page: number) => {
+	const q = new URLSearchParams({ days: String(logDays), page: String(page) });
+	if (logActor) q.set('actor', logActor);
+	return `${pagePath}?${q}#audit`;
+};
+const pages = Math.max(1, Math.ceil(logs.total / logs.pageSize));
 const dateFmt = new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' });
 ---
 
 <AdminLayout title="管理員設定｜水博館水族">
 	<header class="head page-heading">
-		<div class="heading-row"><div><h1>管理員設定</h1><p>能登入後台的帳號。總管理員可以新增或移除管理員。</p></div></div>
+		<div class="heading-row"><div><h1>管理員設定</h1><p>能登入後台的帳號、夥伴可使用的功能，以及所有後台操作紀錄。</p></div></div>
 	</header>
 	{message && <p class="notice success" role="status">{message}</p>}
 	{error && <p class="notice error" role="alert">{error}</p>}
@@ -55,7 +85,7 @@ const dateFmt = new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', year
 	<section class="me">
 		<div class="me__info">
 			<span class="avatar">{String(me?.name ?? me?.email ?? '管').slice(0, 1).toUpperCase()}</span>
-			<div><strong>{me?.name ?? me?.email}</strong><small>{me?.email}・{isOwner ? '總管理員' : '管理員'}</small></div>
+			<div><strong>{me?.name ?? me?.email}</strong><small>{me?.email}・{isOwner ? '總管理員' : '夥伴'}</small></div>
 		</div>
 		<form method="post" action="/api/account/logout" data-confirm="確定要登出後台？">
 			<input type="hidden" name="next" value={`${base}/login`} />
@@ -72,7 +102,7 @@ const dateFmt = new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', year
 					<div class="row__main">
 						<div class="row__title">
 							<strong>{admin.name ?? admin.note ?? admin.email.split('@')[0]}</strong>
-							<span class:list={['badge', admin.role]}>{admin.role === 'owner' ? '總管理員' : '管理員'}</span>
+							<span class:list={['badge', admin.role]}>{admin.role === 'owner' ? '總管理員' : '夥伴'}</span>
 							{admin.email === myEmail && <span class="badge me-badge">你</span>}
 						</div>
 						<small>{admin.email}{admin.note && admin.name ? `・${admin.note}` : ''}</small>
@@ -94,19 +124,79 @@ const dateFmt = new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', year
 
 	{isOwner ? (
 		<section class="panel" aria-labelledby="admin-add-title">
-			<h2 id="admin-add-title">新增管理員</h2>
+			<h2 id="admin-add-title">新增夥伴</h2>
 			<p class="hint">輸入夥伴註冊會員時用的 Email，對方登入後就能使用後台。</p>
 			<form class="add" method="post" action={pagePath}>
 				<input type="hidden" name="intent" value="add" />
 				<label>電子郵件<input name="email" type="email" required autocomplete="off" inputmode="email" placeholder="name@example.com" /></label>
 				<label>備註（選填）<input name="note" maxlength="40" autocomplete="off" placeholder="例如：門市小王" /></label>
-				<button type="submit"><i class="fa-solid fa-user-plus" aria-hidden="true"></i>新增管理員</button>
+				<button type="submit"><i class="fa-solid fa-user-plus" aria-hidden="true"></i>新增夥伴</button>
 			</form>
 		</section>
 	) : (
-		<p class="notice">只有總管理員可以新增或移除管理員。</p>
+		<p class="notice">只有總管理員可以新增或移除夥伴。</p>
 	)}
+
+	<section class="panel" aria-labelledby="perm-title">
+		<h2 id="perm-title">夥伴權限</h2>
+		<p class="hint">總管理員一律可以使用全部功能；夥伴只能使用下方打勾的功能。關閉的功能，夥伴在選單上看不到，直接輸入網址也進不去。</p>
+		<form method="post" action={pagePath} class="perms" data-confirm="確定更新夥伴權限？">
+			<input type="hidden" name="intent" value="permissions" />
+			{PERMISSIONS.map((perm) => (
+				<label class="perm">
+					<input type="checkbox" name="allow" value={perm.key} checked={partnerAllowed.has(perm.key)} disabled={!isOwner} />
+					<span><strong>{perm.label}</strong><small>{perm.desc}</small></span>
+				</label>
+			))}
+			{isOwner && <div class="perms__foot"><button type="submit" class="save"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>儲存夥伴權限</button></div>}
+		</form>
+	</section>
+
+	<section class="panel" id="audit" aria-labelledby="audit-title">
+		<h2 id="audit-title">操作紀錄<span class="count">{logs.total}</span></h2>
+		<form class="filters" method="get" action={`${pagePath}#audit`}>
+			<label>人員<select name="actor" data-autosubmit>
+				<option value="">全部</option>
+				{admins.map((admin) => <option value={admin.email} selected={admin.email === logActor}>{admin.name ?? admin.email}</option>)}
+			</select></label>
+			<label>期間<select name="days" data-autosubmit>
+				{[7, 30, 90, 365].map((d) => <option value={d} selected={d === logDays}>近 {d} 天</option>)}
+			</select></label>
+		</form>
+		{logs.rows.length === 0 ? <p class="hint">這段期間沒有操作紀錄。</p> : (
+			<ul class="logs">
+				{logs.rows.map((row) => (
+					<li class="log">
+						<time>{logTime.format(row.createdAt)}</time>
+						<div class="log__main">
+							<strong>{row.action}{row.target && <span class="log__target">・{row.target}</span>}</strong>
+							<small>{row.actorName ?? row.actorEmail}<span class:list={['badge', row.role]}>{row.role === 'owner' ? '總管理員' : '夥伴'}</span>{row.status >= 400 && <span class="badge fail">失敗</span>}</small>
+							{Array.isArray(row.changes) && row.changes.length > 0 && (
+								<ul class="changes">
+									{(row.changes as { f: string; b: string; a: string }[]).map((c) => (
+										<li><span class="changes__f">{c.f}</span><span class="changes__b">{c.b}</span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i><span class="changes__a">{c.a}</span></li>
+									))}
+								</ul>
+							)}
+						</div>
+					</li>
+				))}
+			</ul>
+		)}
+		{pages > 1 && (
+			<nav class="pager" aria-label="操作紀錄分頁">
+				{logs.page > 1 ? <a href={logHref(logs.page - 1)}>上一頁</a> : <span />}
+				<span>{logs.page} / {pages}</span>
+				{logs.page < pages ? <a href={logHref(logs.page + 1)}>下一頁</a> : <span />}
+			</nav>
+		)}
+		<p class="hint">自動記錄所有後台的新增、修改、刪除、出貨、發推播等操作。</p>
+	</section>
 </AdminLayout>
+
+<script>
+	document.querySelectorAll<HTMLSelectElement>('select[data-autosubmit]').forEach((select) => select.addEventListener('change', () => select.form?.submit()));
+</script>
 
 <style>
 	.heading-row p { margin: 8px 0 0; color: var(--commerce-muted); font-size: 15px; }
@@ -143,7 +233,37 @@ const dateFmt = new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', year
 	.add label { display: grid; gap: 7px; color: #52676b; font-size: 13px; font-weight: 650; }
 	.add input { width: 100%; box-sizing: border-box; min-height: 44px; padding: 10px 12px; border: 1px solid var(--commerce-line); border-radius: 9px; font: inherit; font-size: 16px; }
 	.add button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 9px; background: var(--commerce-primary); color: #fff; font: inherit; font-weight: 700; white-space: nowrap; cursor: pointer; }
+	.perms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+	.perm { display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px; border: 1px solid #e5ecea; border-radius: 10px; cursor: pointer; }
+	.perm:has(input:checked) { border-color: #a3d0c4; background: #f3faf8; }
+	.perm input { flex: none; width: 18px; height: 18px; margin-top: 2px; accent-color: var(--commerce-primary); }
+	.perm span { display: grid; gap: 2px; }
+	.perm strong { font-size: 14.5px; }
+	.perm small { font-size: 12.5px; }
+	.perms__foot { grid-column: 1 / -1; display: flex; justify-content: flex-end; margin-top: 6px; }
+	.save { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 18px; border: 0; border-radius: 9px; background: var(--commerce-primary); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+	.filters { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+	.filters label { display: inline-flex; align-items: center; gap: 6px; color: #52676b; font-size: 13px; font-weight: 650; }
+	.filters select { min-height: 38px; padding: 0 10px; border: 1px solid var(--commerce-line); border-radius: 8px; background: #fff; font: inherit; font-size: 14px; }
+	.logs { margin: 0; padding: 0; list-style: none; }
+	.log { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; padding: 10px 0; border-top: 1px solid #eef2f1; }
+	.log time { padding-top: 2px; color: var(--commerce-muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+	.log__main { display: grid; gap: 3px; min-width: 0; }
+	.log__main strong { font-size: 14px; overflow-wrap: anywhere; }
+	.log__target { color: #475569; font-weight: 600; }
+	.log__main small { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+	.badge.fail { background: #fff0ee; color: #b4443a; }
+	.changes { display: grid; gap: 4px; margin: 4px 0 0; padding: 8px 10px; border-radius: 8px; background: #f6f8f8; list-style: none; font-size: 12.5px; }
+	.changes li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; overflow-wrap: anywhere; }
+	.changes i { color: #94a3b8; font-size: 10px; }
+	.changes__f { min-width: 72px; color: #52676b; font-weight: 700; }
+	.changes__b { color: #94a3b8; text-decoration: line-through; }
+	.changes__a { color: #0f5f57; font-weight: 700; }
+	.pager { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; font-size: 14px; }
+	.pager a { color: var(--commerce-primary-dark); font-weight: 700; }
 	@media (max-width: 640px) {
+		.perms { grid-template-columns: 1fr; }
+		.log { grid-template-columns: 1fr; gap: 2px; }
 		.me, .panel { padding: 15px; }
 		.add { grid-template-columns: 1fr; }
 		.add button { width: 100%; }

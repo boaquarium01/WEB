@@ -46,6 +46,10 @@ function formatOrderTime(date: Date): string {
 	});
 }
 
+/** 夥伴權限：沒有營收報表權限就不顯示營收；被擋下的功能從網址帶回來顯示提示 */
+const canRevenue = Astro.locals.adminPermissions?.has('revenue') ?? false;
+const deniedLabel = Astro.url.searchParams.get('denied')?.slice(0, 30) ?? '';
+
 /** 金額只顯示 $ 與千分位 */
 const money = (amount: number) => `$${Math.round(amount).toLocaleString('zh-TW')}`;
 /** 本月（至今）營收相較上個月整月的增減百分比；上月沒有營收時不比較 */
@@ -106,7 +110,9 @@ const todoCards = [
 		))}
 	</section>
 
-	<section class="panel trend-panel" aria-labelledby="trend-heading">
+	{deniedLabel && <p class="denied" role="alert"><i class="fa-solid fa-lock" aria-hidden="true"></i>你沒有「{deniedLabel}」的權限，請洽總管理員開通。</p>}
+
+	{canRevenue && <section class="panel trend-panel" aria-labelledby="trend-heading">
 		<div class="panel-head">
 			<h2 id="trend-heading">營收趨勢</h2>
 			<a href={`${base}/shop/operations`}>營運管理 <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
@@ -134,7 +140,7 @@ const todoCards = [
 				</div>
 			</div>
 		</div>
-	</section>
+	</section>}
 
 	<section class="panel recent-panel">
 		<div class="panel-head recent-panel-head">
@@ -438,4 +444,5 @@ const todoCards = [
 		.trend-tile { padding: 9px 11px; }
 		.trend-tile > strong { font-size: 18px; }
 	}
+	.denied { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 12px 14px; border-radius: 12px; background: #fff4e5; color: #8a4b0f; font-size: 14px; font-weight: 600; }
 </style>

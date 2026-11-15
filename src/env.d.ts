@@ -41,5 +41,7 @@ declare namespace App {
 		isAdmin: boolean;
 		/** owner＝總管理員（ADMIN_EMAILS），staff＝後台新增的管理員 */
 		adminRole: import('./lib/services/admin-users').AdminRole | null;
+		/** 目前帳號可用的後台功能（總管理員為全部） */
+		adminPermissions: Set<import('./lib/admin/permissions').PermissionKey>;
 	}
 }

@@ -134,6 +134,20 @@
       "when": 1794570991920,
       "tag": "0018_push_campaigns",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1794737093787,
+      "tag": "0019_admin_audit_logs",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1794738826178,
+      "tag": "0020_audit_changes",
+      "breakpoints": true
     }
   ]
 }

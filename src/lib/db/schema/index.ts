@@ -595,6 +595,25 @@ export const pushSubscriptions = pgTable(
 	],
 );
 
+/** 後台操作紀錄：誰、何時、做了什麼 */
+export const adminAuditLogs = pgTable(
+	'admin_audit_logs',
+	{
+		id: uuid('id').defaultRandom().primaryKey(),
+		actorEmail: text('actor_email').notNull(),
+		actorName: text('actor_name'),
+		role: text('role').notNull(),
+		action: text('action').notNull(),
+		target: text('target'),
+		path: text('path').notNull(),
+		status: integer('status').notNull(),
+		/** 修改前後：[{ f: 欄位, b: 修改前, a: 修改後 }] */
+		changes: jsonb('changes'),
+		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+	},
+	(table) => [index('admin_audit_logs_created_idx').on(table.createdAt), index('admin_audit_logs_actor_idx').on(table.actorEmail)],
+);
+
 /** 後台自訂推播（例如新魚到貨、特價活動） */
 export const pushCampaigns = pgTable('push_campaigns', {
 	id: uuid('id').defaultRandom().primaryKey(),
