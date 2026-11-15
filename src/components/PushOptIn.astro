@@ -14,7 +14,7 @@ interface Props {
 	title?: string;
 }
 
-const { variant = 'full', title = '出貨時通知我' } = Astro.props;
+const { variant = 'full', title = '通知' } = Astro.props;
 const enabled = isPushConfigured() && Boolean(Astro.locals.user);
 const publicKey = getVapidPublicKey();
 ---
@@ -34,6 +34,10 @@ const publicKey = getVapidPublicKey();
 				<li>選「加入主畫面」</li>
 				<li>從主畫面的「水博館水族」圖示打開，再回到這裡按「開啟通知」</li>
 			</ol>
+		</div>
+		<div class="push-optin__guide" data-push-blocked hidden>
+			<p><strong>改成允許通知：</strong></p>
+			<ol></ol>
 		</div>
 	</section>
 )}
@@ -69,15 +73,30 @@ const publicKey = getVapidPublicKey();
 			else if (/FxiOS/.test(ua)) shareStep.innerHTML = '點右下角 Firefox 的「☰ 選單」→「分享」';
 		}
 
+		// 通知被封鎖時，依裝置與瀏覽器給具體的解除步驟
+		const blocked = box.querySelector<HTMLElement>('[data-push-blocked]')!;
+		const lockIcon = '<i class="fa-solid fa-sliders" aria-hidden="true"></i>';
+		const blockedSteps = (): string[] => {
+			if (isIOS && isStandalone) return ['打開 iPhone 的「設定」App', '點「通知」，找到「水博館水族」', '打開「允許通知」，再回到這裡按「我改好了」'];
+			if (/SamsungBrowser/.test(ua)) return ['點右下角「☰」→「設定」', '「網站與下載」→「網站權限」→「通知」', '找到本網站改成「允許」，再回到這裡按「我改好了」'];
+			if (/Firefox\//.test(ua)) return ['點網址列左側的鎖頭圖示', '找到「傳送通知：已封鎖」，按旁邊的「×」清除', '回到這裡按「我改好了」，再按一次「開啟通知」'];
+			if (/Safari\//.test(ua) && !/Chrome|Chromium|Edg\//.test(ua)) return ['點左上角「Safari」→「設定」', '選「網站」分頁 →左側「通知」', '找到本網站改成「允許」，再回到這裡按「我改好了」'];
+			if (/Android/.test(ua)) return [`點網址列左側的 ${lockIcon} 圖示`, '點「權限」或「網站設定」→「通知」', '改成「允許」，再回到這裡按「我改好了」'];
+			const name = /Edg\//.test(ua) ? 'Edge' : 'Chrome';
+			return [`點 ${name} 網址列左側的 ${lockIcon} 圖示`, '點「網站設定」，找到「通知」', '改成「允許」，再回到這裡按「我改好了」'];
+		};
+
 		const render = (state: State) => {
 			box.dataset.state = state;
 			guide.hidden = state !== 'ios-install';
-			button.disabled = state === 'denied' || state === 'unsupported';
+			blocked.hidden = state !== 'denied';
+			if (state === 'denied') blocked.querySelector('ol')!.innerHTML = blockedSteps().map((step) => `<li>${step}</li>`).join('');
+			button.disabled = state === 'unsupported';
 			button.hidden = state === 'in-app';
 			const text: Record<State, [string, string]> = {
-				off: ['開啟通知', '訂單進度、新魚到貨與優惠活動，手機會跳出通知'],
-				on: ['已開啟', '訂單進度與優惠活動會通知這台裝置（再按一次可關閉）'],
-				denied: ['已封鎖', '通知被瀏覽器封鎖了，請到瀏覽器設定允許本網站通知'],
+				off: ['開啟通知', '訂單進度、新魚到貨與優惠活動，第一時間通知您'],
+				on: ['關閉', '已開啟：訂單進度與優惠活動會通知這台裝置'],
+				denied: ['我改好了', '通知被瀏覽器封鎖了，照下方步驟改成允許就能收到'],
 				'ios-install': ['我加好了', 'iPhone 需要先把網站加入主畫面才能收到通知'],
 				'in-app': ['', '請用 Safari 或 Chrome 開啟本頁，才能開啟通知'],
 				unsupported: ['不支援', '這個瀏覽器不支援通知，請改用 Chrome 或 Safari'],
@@ -104,8 +123,10 @@ const publicKey = getVapidPublicKey();
 
 		button.addEventListener('click', async () => {
 			const state = box.dataset.state as State;
-			if (state === 'ios-install') {
-				render(await detect());
+			if (state === 'ios-install' || state === 'denied') {
+				const next = await detect();
+				render(next);
+				if (next === 'denied') desc.textContent = '還是封鎖中，請照下方步驟改成「允許」後再試一次';
 				return;
 			}
 			button.disabled = true;
@@ -156,8 +177,26 @@ const publicKey = getVapidPublicKey();
 	.push-optin__guide[hidden] { display: none; }
 	.push-optin__guide p { margin: 0 0 .35rem; }
 	.push-optin__guide ol { margin: 0; padding-left: 1.2rem; line-height: 1.7; }
+	/* 未開啟：強調，引導開啟 */
+	.push-optin[data-state='off'] { border-color: #8fcabd; background: linear-gradient(135deg, #e3f4ef, #f6fbf9); box-shadow: 0 6px 18px rgba(15, 118, 110, .12); }
+	.push-optin[data-state='off'] .push-optin__icon { animation: push-ring 2.6s ease-in-out infinite; }
+	.push-optin[data-state='off'] .push-optin__text strong { font-size: 1rem; }
+	.push-optin[data-state='off'] .push-optin__btn { min-height: 42px; padding: 0 1.25rem; box-shadow: 0 4px 12px rgba(15, 118, 110, .3); }
+	@keyframes push-ring { 0%, 70%, 100% { transform: rotate(0); } 75% { transform: rotate(-14deg); } 80% { transform: rotate(12deg); } 85% { transform: rotate(-8deg); } 90% { transform: rotate(5deg); } }
+	@media (prefers-reduced-motion: reduce) { .push-optin[data-state='off'] .push-optin__icon { animation: none; } }
+	/* 已開啟：縮小成一行，關閉按鈕也縮小 */
+	.push-optin[data-state='on'] { gap: .55rem; padding: .45rem .6rem .45rem .7rem; border-color: #dcebe7; background: #f7fbfa; }
+	.push-optin[data-state='on'] .push-optin__icon { width: 26px; height: 26px; border-radius: 8px; font-size: .75rem; }
+	.push-optin[data-state='on'] .push-optin__text strong { display: none; }
+	.push-optin[data-state='on'] .push-optin__text span { font-size: .78rem; }
+	.push-optin[data-state='on'] .push-optin__btn { min-height: 28px; padding: 0 .7rem; border-color: #cfdcd9; background: #fff; color: var(--aq-muted); font-size: .74rem; font-weight: 600; }
+	/* 已封鎖：步驟說明 */
+	.push-optin[data-state='denied'] .push-optin__btn { background: #fff; color: var(--aq-primary-dark); }
+	.push-optin__guide ol li i { color: var(--aq-primary); }
 	@media (max-width: 420px) {
 		.push-optin { grid-template-columns: auto minmax(0, 1fr); }
 		.push-optin__btn { grid-column: 1 / -1; width: 100%; }
+		.push-optin[data-state='on'] { grid-template-columns: auto minmax(0, 1fr) auto; }
+		.push-optin[data-state='on'] .push-optin__btn { grid-column: auto; width: auto; }
 	}
 </style>
