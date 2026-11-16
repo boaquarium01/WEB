@@ -329,6 +329,8 @@ const shopProductsHref = `${shopAdminHref}/products`;
     const productSkuPreviewCache = new Map();
     let productCommerceRows = [], productCommerceSettings = null, productCommerceReady = Promise.resolve();
     let productSyncPending = false, specificationUploads = 0;
+    /** 裁切後上傳中的商品圖片；儲存時會先等它們完成，避免存到舊圖 */
+    const pendingImageEdits = new Set();
     let productSelectionSequence = 0;
     const PRODUCT_LIST_BATCH_SIZE = 25;
     let productListShown = PRODUCT_LIST_BATCH_SIZE, productListKey = '';
@@ -2651,6 +2653,19 @@ const shopProductsHref = `${shopAdminHref}/products`;
         const r = el.querySelector('[data-a="r"]');
         const d = el.querySelector('[data-a="d"]');
         const crop = el.querySelector('[data-a="c"]');
+        // 圖片比例標籤：從 Sanity 圖片編號（…-寬x高-格式）判斷是 1:1 裁切還是原圖比例
+        const paintRatioTag = () => {
+          if (state.model !== 'product' || card.dataset.field !== 'image') return;
+          const m = String(el.dataset.id ?? '').match(/-(\d+)x(\d+)-[a-z0-9]+$/i);
+          let tag = el.querySelector('.ratio-tag');
+          if (!m) { tag?.remove(); return; }
+          if (!tag) { tag = document.createElement('span'); el.prepend(tag); }
+          const square = m[1] === m[2];
+          tag.className = `ratio-tag ${square ? 'is-square' : 'is-original'}`;
+          tag.textContent = square ? '1:1 裁切' : '原圖';
+          tag.title = `${m[1]}×${m[2]}`;
+        };
+        paintRatioTag();
         const img = el.querySelector('img');
         // 裁切：讀取原圖 → 正方形裁切（可拖曳位移、縮放）→ 上傳成新圖片取代這一張
         if (crop instanceof HTMLButtonElement && img instanceof HTMLImageElement) crop.onclick = async () => {
@@ -2662,10 +2677,15 @@ const shopProductsHref = `${shopAdminHref}/products`;
             const cropped = await cropSquareImage(new File([blob], 'product.webp', { type: blob.type || 'image/webp' }), { title: '編輯商品圖片', outputSize: 1600, allowOriginal: true });
             if (!cropped) { setStatus(''); return; }
             setStatus('上傳裁切後的圖片…');
-            const id = await uploadOne(cropped);
-            el.dataset.id = String(id);
+            // 先換上預覽並標示上傳中；儲存會等上傳完成才送出
+            const previousSrc = img.src;
             img.src = URL.createObjectURL(cropped);
+            el.classList.add('is-uploading');
             markDirty();
+            // 上傳失敗就換回原圖，避免畫面和實際儲存的不一樣
+            const job = uploadOne(cropped).then((id) => { el.dataset.id = String(id); paintRatioTag(); }, (error) => { img.src = previousSrc; throw error; });
+            pendingImageEdits.add(job);
+            try { await job; } finally { pendingImageEdits.delete(job); el.classList.remove('is-uploading'); }
             setStatus('已裁切，按「儲存」後生效');
           } catch (error) {
             setStatus(`裁切失敗：${error instanceof Error ? error.message : '請稍後再試'}`);
@@ -3215,6 +3235,7 @@ const shopProductsHref = `${shopAdminHref}/products`;
       try {
         await productCommerceReady;
         if (specificationUploads) throw new Error('圖片仍在上傳，完成後再儲存');
+        if (pendingImageEdits.size) { setStatus('等待圖片上傳完成…'); await Promise.allSettled([...pendingImageEdits]); }
         const basic = collect(); if (!basic.ok) throw new Error('請先修正商品必填欄位');
         // 商品網址代號：格式、不可重複；已存在的商品改代號前先提醒舊網址會失效
         const originalSlug = String(state.selected.slug ?? '').trim();
@@ -7239,4 +7260,11 @@ ${describePlan(plan)}`, { okLabel: "套用變更" });
   /* 編輯視窗：水平、垂直置中，寬度不超出畫面 */
   .product-image-cropper:has(.cropper-v2) { display: grid !important; place-items: center !important; box-sizing: border-box; padding: max(12px, env(safe-area-inset-top, 0px)) 12px max(12px, env(safe-area-inset-bottom, 0px)) !important; overflow-y: auto; }
   .cropper-v2 { width: min(420px, 100%) !important; max-width: 100% !important; box-sizing: border-box; margin: auto !important; }
+  /* 裁切後上傳中：縮圖蓋一層「上傳中」 */
+  .thumb.is-uploading { position: relative; }
+  .thumb.is-uploading::after { content: "上傳中…"; position: absolute; inset: 0 0 auto; display: grid; place-items: center; aspect-ratio: 1 / 1; background: rgba(255, 255, 255, .7); color: #0f5f57; font-size: 13px; font-weight: 800; }
+  /* 商品圖片右上角：1:1 裁切／原圖 標籤 */
+  .thumb .ratio-tag { position: absolute; top: 6px; right: 6px; z-index: 2; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; line-height: 1.5; pointer-events: none; backdrop-filter: blur(4px); }
+  .thumb .ratio-tag.is-square { background: rgba(124, 58, 237, .88); color: #fff; }
+  .thumb .ratio-tag.is-original { background: rgba(255, 255, 255, .88); color: #334155; box-shadow: 0 0 0 1px rgba(15, 23, 42, .12); }
 </style>
