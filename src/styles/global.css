@@ -212,3 +212,23 @@ button.btn-secondary {
   [data-provider].is-redirecting::before { animation: none; display: none; }
   [data-provider].is-redirecting::after { animation-duration: 2s; }
 }
+
+/* ── 商品卡點擊回饋（scripts/cardPressFeedback.ts） ── */
+.product-stagger-card__link, .spotlight__hit { position: relative; -webkit-tap-highlight-color: transparent; }
+.product-stagger-card__link.is-card-pressed, .spotlight__hit.is-card-pressed { transform: scale(.965); filter: brightness(.94); transition: transform .08s ease-out, filter .08s ease-out; }
+.product-stagger-card__link.is-card-opening::after, .spotlight__hit.is-card-opening::after {
+  content: ''; position: absolute; inset: 0; z-index: 5; border-radius: inherit; pointer-events: none;
+  background: rgba(255, 255, 255, .55) radial-gradient(circle at 50% 42%, transparent 0 13px, transparent 13px);
+  animation: card-opening-fade .18s ease-out both;
+}
+.product-stagger-card__link.is-card-opening::before, .spotlight__hit.is-card-opening::before {
+  content: ''; position: absolute; left: 50%; top: 42%; z-index: 6; width: 26px; height: 26px; margin: -13px 0 0 -13px;
+  border: 3px solid rgba(15, 118, 110, .25); border-top-color: #0f766e; border-radius: 50%; pointer-events: none;
+  animation: card-opening-spin .7s linear infinite;
+}
+@keyframes card-opening-spin { to { transform: rotate(360deg); } }
+@keyframes card-opening-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .product-stagger-card__link.is-card-pressed, .spotlight__hit.is-card-pressed { transform: none; }
+  .product-stagger-card__link.is-card-opening::before, .spotlight__hit.is-card-opening::before { animation-duration: 2s; }
+}

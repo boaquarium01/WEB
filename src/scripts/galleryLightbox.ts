@@ -23,6 +23,9 @@ type Options = {
   wheelDismiss?: boolean;
   wheelDismissThreshold?: number;
   swipeDownDismiss?: boolean;
+  /** 可縮放：雙擊／雙指／滾輪放大，放大後拖曳移動 */
+  zoomable?: boolean;
+  zoomBtnId?: string;
 };
 
 function el<T extends Element>(id: string): T | null {
@@ -115,9 +118,56 @@ export function setupGalleryLightbox(opts: Options): void {
     preloadSrc(item.src);
   };
 
+  // ── 縮放（用 CSS 的 scale／translate，不影響滑動動畫用的 transform） ──
+  const MAX_ZOOM = 4;
+  const DOUBLE_ZOOM = 2.5;
+  const zoomBtn = opts.zoomBtnId ? el<HTMLButtonElement>(opts.zoomBtnId) : null;
+  let zoom = 1;
+  let panX = 0;
+  let panY = 0;
+  const isZoomed = () => zoom > 1.01;
+  const clampPan = () => {
+    const w = lbImg.offsetWidth;
+    const h = lbImg.offsetHeight;
+    const limitX = Math.max(0, (w * zoom - Math.min(w * zoom, window.innerWidth)) / 2 + (w * zoom > window.innerWidth ? 0 : 0));
+    const limitY = Math.max(0, (h * zoom - Math.min(h * zoom, window.innerHeight)) / 2);
+    const maxX = Math.max(limitX, (w * zoom - w) / 2);
+    const maxY = Math.max(limitY, (h * zoom - h) / 2);
+    panX = Math.max(-maxX, Math.min(maxX, panX));
+    panY = Math.max(-maxY, Math.min(maxY, panY));
+  };
+  const applyZoom = () => {
+    if (!opts.zoomable) return;
+    if (!isZoomed()) { zoom = 1; panX = 0; panY = 0; }
+    clampPan();
+    lbImg.style.scale = isZoomed() ? String(zoom) : '';
+    lbImg.style.translate = isZoomed() ? `${panX}px ${panY}px` : '';
+    lb.classList.toggle('is-zoomed', isZoomed());
+    if (zoomBtn) {
+      zoomBtn.setAttribute('aria-label', isZoomed() ? '縮小回原尺寸' : '放大圖片');
+      zoomBtn.innerHTML = `<i class="fa-solid ${isZoomed() ? 'fa-magnifying-glass-minus' : 'fa-magnifying-glass-plus'}" aria-hidden="true"></i>`;
+    }
+  };
+  /** 以畫面上某一點為中心縮放（該點維持在手指／游標下） */
+  const zoomAt = (next: number, clientX?: number, clientY?: number) => {
+    next = Math.max(1, Math.min(MAX_ZOOM, next));
+    if (clientX !== undefined && clientY !== undefined) {
+      const rect = lbImg.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const ratio = next / zoom;
+      panX += (clientX - cx) * (1 - ratio);
+      panY += (clientY - cy) * (1 - ratio);
+    }
+    zoom = next;
+    applyZoom();
+  };
+  const resetZoom = () => { zoom = 1; panX = 0; panY = 0; applyZoom(); };
+
   const render = () => {
     const item = gallery[index];
     if (!item) return;
+    resetZoom();
     lbImg.alt = item.alt;
     // Avoid forcing a reload/repaint when src is unchanged (can cause flicker on some WebViews).
     if (lbImg.src !== item.src) lbImg.src = item.src;
@@ -144,6 +194,7 @@ export function setupGalleryLightbox(opts: Options): void {
     lb.classList.remove('is-closing-swipe');
     lb.hidden = true;
     lb.setAttribute('aria-hidden', 'true');
+    resetZoom();
     releaseBodyScrollLock();
     lbImg.removeAttribute('src');
     lbImg.alt = '';
@@ -326,6 +377,100 @@ export function setupGalleryLightbox(opts: Options): void {
       playSwap('prev');
     }
   });
+
+  // ── 縮放手勢：在滑動切換之前攔截（capture），放大中或雙指時不觸發切換／關閉 ──
+  if (opts.zoomable) {
+    const pointers = new Map<number, { x: number; y: number }>();
+    let pinch: { dist: number; zoom: number } | null = null;
+    let pan: { x: number; y: number; panX: number; panY: number } | null = null;
+    let tap: { t: number; x: number; y: number } | null = null;
+    let moved = false;
+    const distance = () => { const [a, b] = [...pointers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+    const midpoint = () => { const [a, b] = [...pointers.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
+
+    shell.addEventListener('pointerdown', (e: PointerEvent) => {
+      if (!open) return;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      moved = false;
+      if (pointers.size === 2) {
+        pinch = { dist: distance(), zoom };
+        pan = null;
+        clearLbImgVisualState();
+        e.stopImmediatePropagation();
+      } else if (isZoomed()) {
+        pan = { x: e.clientX, y: e.clientY, panX, panY };
+        shell.setPointerCapture(e.pointerId);
+        e.stopImmediatePropagation();
+      }
+    }, { capture: true });
+
+    shell.addEventListener('pointermove', (e: PointerEvent) => {
+      if (!pointers.has(e.pointerId)) return;
+      const prev = pointers.get(e.pointerId)!;
+      if (Math.abs(prev.x - e.clientX) + Math.abs(prev.y - e.clientY) > 2) moved = true;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinch && pointers.size >= 2) {
+        const mid = midpoint();
+        zoomAt(pinch.zoom * (distance() / pinch.dist), mid.x, mid.y);
+        e.stopImmediatePropagation();
+      } else if (pan) {
+        panX = pan.panX + (e.clientX - pan.x);
+        panY = pan.panY + (e.clientY - pan.y);
+        applyZoom();
+        e.stopImmediatePropagation();
+      }
+    }, { capture: true });
+
+    const endPointer = (e: PointerEvent) => {
+      if (!pointers.has(e.pointerId)) return;
+      const wasGesture = Boolean(pinch || pan);
+      pointers.delete(e.pointerId);
+      if (pointers.size < 2) pinch = null;
+      if (pointers.size === 0) pan = null;
+      if (zoom < 1.05) resetZoom();
+      // 觸控雙擊：放大到 2.5 倍或還原
+      if (e.pointerType !== 'mouse' && !moved && !wasGesture) {
+        const now = e.timeStamp;
+        if (tap && now - tap.t < 300 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 30) {
+          tap = null;
+          if (isZoomed()) resetZoom(); else zoomAt(DOUBLE_ZOOM, e.clientX, e.clientY);
+          e.stopImmediatePropagation();
+          return;
+        }
+        tap = { t: now, x: e.clientX, y: e.clientY };
+      }
+      if (wasGesture) e.stopImmediatePropagation();
+    };
+    shell.addEventListener('pointerup', endPointer, { capture: true });
+    shell.addEventListener('pointercancel', endPointer, { capture: true });
+
+    // 滑鼠雙擊放大／還原
+    lbImg.addEventListener('dblclick', (e) => {
+      if (!open) return;
+      e.preventDefault();
+      if (isZoomed()) resetZoom(); else zoomAt(DOUBLE_ZOOM, e.clientX, e.clientY);
+    });
+    // 滾輪：往上放大；放大中往下縮小（還原後再往下才是原本的關閉手勢）
+    lb.addEventListener('wheel', (e: WheelEvent) => {
+      if (!open) return;
+      if (e.deltaY < 0 || isZoomed()) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        zoomAt(zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX, e.clientY);
+      }
+    }, { passive: false });
+    zoomBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (isZoomed()) resetZoom(); else zoomAt(DOUBLE_ZOOM);
+    });
+    // 放大時左右鍵不切換；+／- 鍵縮放
+    document.addEventListener('keydown', (e) => {
+      if (!open) return;
+      if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomAt(zoom * 1.25); }
+      else if (e.key === '-') { e.preventDefault(); zoomAt(zoom / 1.25); }
+      else if (isZoomed() && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.stopImmediatePropagation(); }
+    }, { capture: true });
+  }
 
   // 觸控：左右滑切換 + 往下滑退出（與 promo 相同手感）
   const SWIPE_MIN_PX = 42;
