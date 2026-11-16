@@ -228,6 +228,18 @@ const todayCompact = new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei',
 		.commerce-admin[data-sidebar-collapsed='true'] .commerce-nav a > i:first-child,
 		.commerce-admin[data-sidebar-collapsed='true'] .commerce-sidebar__bottom i { position: relative; left: 0; width: 22px; height: 22px; display: grid; flex: none; place-items: center; margin-inline: auto; text-align: center; }
 	}
+	/* 側欄：列高不變，放大圖示與文字；待處理徽章改成緊貼文字的小圓點，不再被拉長 */
+	.commerce-nav a > i:first-child { width: 24px; font-size: 19px; }
+	.commerce-nav a strong { font-size: 16.5px; letter-spacing: .02em; }
+	.commerce-admin:not([data-sidebar-collapsed='true']) .commerce-nav a > span.nav-badge { flex: none; display: inline-grid; place-items: center; min-width: 22px; max-width: none; height: 22px; margin-left: 2px; padding: 0 7px; overflow: visible; border-radius: 999px; background: #e0473a; color: #fff; font-size: 12px; font-weight: 800; letter-spacing: 0; box-shadow: 0 2px 6px rgba(224, 71, 58, .35), inset 0 0 0 1.5px rgba(255, 255, 255, .55); }
+	.commerce-admin:not([data-sidebar-collapsed='true']) .commerce-nav a > span:not(.nav-badge) { flex: 0 1 auto; }
+	.commerce-admin:not([data-sidebar-collapsed='true']) .commerce-nav a .nav-chevron { margin-left: auto; }
+	/* 收合側欄：頭像區縮短，抵銷上方品牌區多出的高度，讓選單在展開／收合時從同一個位置開始 */
+	.commerce-admin[data-sidebar-collapsed='true'] .commerce-sidebar__context { display: block; flex: none; box-sizing: content-box; height: 41px; min-height: 0; max-height: none; padding: 3px 8px 0; overflow: hidden; }
+	/* 收合側欄：圖示置中、箭頭不佔位，待處理數字改成圖示右上角的小紅點 */
+	.commerce-admin[data-sidebar-collapsed='true'] .commerce-nav .nav-chevron { display: none; }
+	.commerce-admin[data-sidebar-collapsed='true'] .commerce-nav a > i:first-child { width: 24px; height: 24px; margin-inline: auto; }
+	.commerce-admin[data-sidebar-collapsed='true'] .commerce-nav a > span.nav-badge { position: absolute; top: 7px; left: calc(50% + 6px); width: auto; height: 18px; min-width: 18px; padding: 0 5px; overflow: visible; clip-path: none; border: 2px solid #fff; border-radius: 999px; background: #e0473a; color: #fff; font-size: 10px; font-weight: 800; line-height: 14px; text-align: center; box-sizing: border-box; }
 	.nav-badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: auto; padding: 0 6px; box-sizing: border-box; border-radius: 999px; background: #d64535; color: #fff; font-size: 11px; font-weight: 800; line-height: 1; }
 	.commerce-tabbar, .commerce-more { display: none; }
 

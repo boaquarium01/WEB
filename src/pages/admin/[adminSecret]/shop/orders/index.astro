@@ -142,14 +142,15 @@ const filters = [
 	.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 	/* ── 標題與摘要 ── */
-	.ol-head { display: grid; gap: 14px; margin-bottom: 16px; }
+	/* 間距統一 12：頂部、分頁列、搜尋列、訂單卡之間（分頁列內留 2px 給按鈕外框） */
+	.ol-head { display: grid; gap: 10px; margin: -3px 0 12px; }
 	.ol-title { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 	.ol-title h1 { margin: 0; font-size: 24px; }
 	.ol-summary { margin: 0; color: var(--commerce-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 	.ol-summary strong { color: var(--commerce-ink); }
 
 	/* ── 狀態分頁：一列可橫滑，需處理的狀態有數字時變醒目 ── */
-	.ol-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 2px 2px 4px; margin: 0 -2px; scrollbar-width: none; }
+	.ol-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 2px; margin: 0 -2px; scrollbar-width: none; }
 	.ol-tabs::-webkit-scrollbar { display: none; }
 	.ol-tab { display: inline-flex; flex: none; align-items: center; gap: 7px; min-height: 38px; padding: 0 12px 0 14px; border: 1px solid var(--commerce-line); border-radius: 999px; background: #fff; color: #5d7074; font-size: 13px; font-weight: 700; text-decoration: none; white-space: nowrap; transition: background-color .15s ease, border-color .15s ease, color .15s ease; }
 	.ol-tab:hover { border-color: #b9d6cf; color: var(--commerce-primary-dark); }

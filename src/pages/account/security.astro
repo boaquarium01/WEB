@@ -1,6 +1,7 @@
 ---
 import AccountLayout from '../../layouts/AccountLayout.astro';
 import PasswordRules from '../../components/PasswordRules.astro';
+import PushOptIn from '../../components/PushOptIn.astro';
 import { getServerEnv } from '../../lib/env';
 import { getDb } from '../../lib/db/client';
 import { account } from '../../lib/db/schema';
@@ -58,6 +59,11 @@ const loginMethods = [
 					{hasCredential && <a class="reset-link" href="/account/forgot-password">忘記目前密碼？</a>}
 				</form>
 			</details>
+		</section>
+
+		<section aria-labelledby="notify-title">
+			<h2 id="notify-title">通知</h2>
+			<PushOptIn />
 		</section>
 
 		<section aria-labelledby="devices-title">

@@ -935,43 +935,131 @@ const shopProductsHref = `${shopAdminHref}/products`;
       return header;
     }
 
-    async function cropSquareImage(file) {
+    /**
+     * 圖片編輯視窗：1:1 裁切（拖曳位移、縮放）或保留原圖比例；兩種都可旋轉、翻轉。
+     * allowOriginal：商品圖片可選「原圖比例」；規格選項圖片固定 1:1。
+     */
+    async function cropSquareImage(file, { title = '編輯規格圖片', outputSize = 640, allowOriginal = false } = {}) {
       const bitmap = await createImageBitmap(file);
       return new Promise((resolve, reject) => {
-        const overlay = document.createElement('div'); overlay.className = 'product-image-cropper'; overlay.setAttribute('role', 'presentation');
-        const dialog = document.createElement('section'); dialog.className = 'product-image-cropper__dialog'; dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true'); dialog.setAttribute('aria-label', '編輯規格圖片');
-        const head = document.createElement('header'); head.className = 'product-image-cropper__head'; head.innerHTML = '<strong>編輯規格圖片</strong><span>拖曳調整位置，圖片會以正方形儲存</span>';
-        const canvas = document.createElement('canvas'); canvas.className = 'product-image-cropper__canvas'; canvas.width = 360; canvas.height = 360; canvas.setAttribute('aria-label', '圖片裁切預覽');
-        const controls = document.createElement('div'); controls.className = 'product-image-cropper__controls';
-        const zoomLabel = document.createElement('label'); zoomLabel.innerHTML = '<span>縮放</span>'; const zoom = document.createElement('input'); zoom.type = 'range'; zoom.min = '1'; zoom.max = '3'; zoom.step = '0.05'; zoom.value = '1'; zoomLabel.append(zoom);
-        let scale = 1, rotation = 0, flipX = 1, flipY = 1, offsetX = 0, offsetY = 0, drag = null, closed = false, previewMode = false;
+        const VIEW = 360;
+        let mode = 'square', scale = 1, rotation = 0, flipX = 1, flipY = 1, offsetX = 0, offsetY = 0, drag = null, closed = false;
+        const el = (tag, cls, html) => { const n = document.createElement(tag); if (cls) n.className = cls; if (html != null) n.innerHTML = html; return n; };
+        const iconBtn = (icon, label, onClick) => { const b = el('button', 'cropper-tool', `<i class="fa-solid ${icon}" aria-hidden="true"></i>`); b.type = 'button'; b.setAttribute('aria-label', label); b.title = label; b.onclick = onClick; return b; };
+        const overlay = el('div', 'product-image-cropper'); overlay.setAttribute('role', 'presentation');
+        const dialog = el('section', 'product-image-cropper__dialog cropper-v2'); dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true'); dialog.setAttribute('aria-label', title);
+        const head = el('header', 'product-image-cropper__head', `<strong>${title}</strong><span data-cropper-hint></span>`);
+        const hint = head.querySelector('[data-cropper-hint]');
+        const modes = el('div', 'cropper-modes'); modes.setAttribute('role', 'radiogroup'); modes.setAttribute('aria-label', '圖片比例');
+        const modeBtn = (value, label) => { const b = el('button', 'cropper-mode', label); b.type = 'button'; b.setAttribute('role', 'radio'); b.dataset.mode = value; b.onclick = () => setMode(value); return b; };
+        const squareBtn = modeBtn('square', '<i class="fa-solid fa-crop-simple" aria-hidden="true"></i>1:1 裁切');
+        const originalBtn = modeBtn('original', '<i class="fa-regular fa-image" aria-hidden="true"></i>原圖比例');
+        modes.append(squareBtn, originalBtn);
+        const stage = el('div', 'cropper-stage');
+        const canvas = el('canvas', 'product-image-cropper__canvas'); canvas.width = VIEW; canvas.height = VIEW; canvas.setAttribute('aria-label', '圖片預覽，可拖曳調整位置'); canvas.tabIndex = 0;
+        stage.append(canvas);
+        const zoomRow = el('div', 'cropper-zoom');
+        const zoom = el('input'); zoom.type = 'range'; zoom.min = '1'; zoom.max = '3'; zoom.step = '0.01'; zoom.value = '1'; zoom.setAttribute('aria-label', '縮放');
+        const zoomValue = el('output', 'cropper-zoom__value', '100%');
+        const zoomOut = iconBtn('fa-minus', '縮小', () => setScale(scale - 0.1));
+        const zoomInBtn = iconBtn('fa-plus', '放大', () => setScale(scale + 0.1));
+        zoomRow.append(zoomOut, zoom, zoomInBtn, zoomValue);
+        const tools = el('div', 'cropper-tools');
+        tools.append(
+          iconBtn('fa-rotate-right', '旋轉 90°', () => { rotation = (rotation + 90) % 360; offsetX = 0; offsetY = 0; layout(); }),
+          iconBtn('fa-arrows-left-right', '水平翻轉', () => { flipX *= -1; redraw(); }),
+          iconBtn('fa-arrows-up-down', '垂直翻轉', () => { flipY *= -1; redraw(); }),
+          iconBtn('fa-arrows-to-dot', '置中並重設', () => { scale = 1; rotation = 0; flipX = 1; flipY = 1; offsetX = 0; offsetY = 0; zoom.value = '1'; zoomValue.textContent = '100%'; layout(); }),
+        );
+        const foot = el('footer', 'product-image-cropper__foot');
+        const cancel = el('button', 'is-secondary', '取消'); cancel.type = 'button'; cancel.onclick = () => close(undefined);
+        const save = el('button', '', '套用'); save.type = 'button';
+        foot.append(cancel, save);
+        dialog.append(head, ...(allowOriginal ? [modes] : []), stage, zoomRow, tools, foot);
+        overlay.appendChild(dialog);
+
+        const rotated = () => (rotation % 180 ? { w: bitmap.height, h: bitmap.width } : { w: bitmap.width, h: bitmap.height });
+        const fitFor = (w, h) => { const r = rotated(); return mode === 'square' ? Math.max(w / r.w, h / r.h) * scale : Math.min(w / r.w, h / r.h); };
+        const clamp = () => {
+          if (mode !== 'square') { offsetX = 0; offsetY = 0; return; }
+          const r = rotated(); const fit = fitFor(canvas.width, canvas.height);
+          const lx = Math.max(0, (r.w * fit - canvas.width) / 2), ly = Math.max(0, (r.h * fit - canvas.height) / 2);
+          offsetX = Math.max(-lx, Math.min(lx, offsetX)); offsetY = Math.max(-ly, Math.min(ly, offsetY));
+        };
         const redraw = (target = canvas) => {
           const ctx = target.getContext('2d'); if (!ctx) return;
-          const size = target.width; const rotatedWidth = rotation % 180 ? bitmap.height : bitmap.width; const rotatedHeight = rotation % 180 ? bitmap.width : bitmap.height;
-          const fit = Math.max(size / rotatedWidth, size / rotatedHeight) * scale;
-          ctx.clearRect(0, 0, size, size); ctx.fillStyle = '#eef2f1'; ctx.fillRect(0, 0, size, size);
-          ctx.save(); ctx.translate(size / 2 + offsetX * size / canvas.width, size / 2 + offsetY * size / canvas.height); ctx.rotate(rotation * Math.PI / 180); ctx.scale(flipX, flipY);
+          const k = target.width / canvas.width;
+          const fit = fitFor(target.width, target.height);
+          ctx.clearRect(0, 0, target.width, target.height);
+          if (mode === 'square') { ctx.fillStyle = '#eef2f1'; ctx.fillRect(0, 0, target.width, target.height); }
+          ctx.save(); ctx.translate(target.width / 2 + offsetX * k, target.height / 2 + offsetY * k); ctx.rotate(rotation * Math.PI / 180); ctx.scale(flipX, flipY);
+          ctx.imageSmoothingQuality = 'high';
           ctx.drawImage(bitmap, -bitmap.width * fit / 2, -bitmap.height * fit / 2, bitmap.width * fit, bitmap.height * fit); ctx.restore();
         };
+        // 原圖比例時，預覽框改成圖片本身的長寬比
+        const layout = () => {
+          const r = rotated();
+          if (mode === 'square') { canvas.width = VIEW; canvas.height = VIEW; }
+          else if (r.w >= r.h) { canvas.width = VIEW; canvas.height = Math.round(VIEW * r.h / r.w); }
+          else { canvas.height = VIEW; canvas.width = Math.round(VIEW * r.w / r.h); }
+          clamp(); redraw();
+        };
+        const setScale = (value) => { scale = Math.max(1, Math.min(3, Math.round(value * 100) / 100)); zoom.value = String(scale); zoomValue.textContent = `${Math.round(scale * 100)}%`; clamp(); redraw(); };
+        const setMode = (value) => {
+          mode = value;
+          dialog.dataset.mode = value;
+          squareBtn.setAttribute('aria-checked', String(value === 'square'));
+          originalBtn.setAttribute('aria-checked', String(value === 'original'));
+          zoomRow.hidden = value !== 'square';
+          hint.textContent = value === 'square' ? '拖曳圖片調整位置，滾輪或拉桿縮放；框內就是商品頁顯示的範圍' : '保留整張圖片，不裁切；可旋轉或翻轉';
+          layout();
+        };
+        zoom.addEventListener('input', () => setScale(Number(zoom.value)));
         const close = (result) => { if (closed) return; closed = true; document.removeEventListener('keydown', onKeydown); bitmap.close(); overlay.remove(); result === undefined ? resolve(null) : resolve(result); };
-        const zoomIn = () => { scale = Number(zoom.value); redraw(); }; zoom.addEventListener('input', zoomIn);
-        const rotate = document.createElement('button'); rotate.type = 'button'; rotate.textContent = '↻ 旋轉 90°'; rotate.onclick = () => { rotation = (rotation + 90) % 360; redraw(); };
-        const horizontal = document.createElement('button'); horizontal.type = 'button'; horizontal.textContent = '⇋ 水平翻轉'; horizontal.onclick = () => { flipX *= -1; redraw(); };
-        const vertical = document.createElement('button'); vertical.type = 'button'; vertical.textContent = '⇵ 垂直翻轉'; vertical.onclick = () => { flipY *= -1; redraw(); };
-        const reset = document.createElement('button'); reset.type = 'button'; reset.textContent = '重設'; reset.onclick = () => { scale = 1; rotation = 0; flipX = 1; flipY = 1; offsetX = 0; offsetY = 0; zoom.value = '1'; redraw(); };
-        const preview = document.createElement('button'); preview.type = 'button'; preview.textContent = '預覽'; preview.onclick = () => { previewMode = !previewMode; dialog.classList.toggle('is-preview', previewMode); preview.textContent = previewMode ? '返回編輯' : '預覽'; };
-        controls.append(zoomLabel, rotate, horizontal, vertical, reset, preview);
-        const foot = document.createElement('footer'); foot.className = 'product-image-cropper__foot';
-        const cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'is-secondary'; cancel.textContent = '關閉'; cancel.onclick = () => close(undefined);
-        const save = document.createElement('button'); save.type = 'button'; save.textContent = '儲存圖片'; save.onclick = async () => { try { const output = document.createElement('canvas'); output.width = 640; output.height = 640; redraw(output); const blob = await new Promise((ok, fail) => output.toBlob((value) => value ? ok(value) : fail(new Error('圖片裁切失敗')), 'image/webp', 0.9)); close(new File([blob], `${file.name.replace(/\.[^.]+$/, '')}-square.webp`, { type: 'image/webp' })); } catch (error) { if (!closed) { closed = true; document.removeEventListener('keydown', onKeydown); bitmap.close(); overlay.remove(); } reject(error); } };
-        foot.append(cancel, save); dialog.append(head, canvas, controls, foot); overlay.appendChild(dialog);
-        const onKeydown = (event) => { if (event.key === 'Escape' && !closed) close(undefined); };
+        save.onclick = async () => {
+          try {
+            save.disabled = true; save.textContent = '處理中…';
+            const output = document.createElement('canvas');
+            if (mode === 'square') { output.width = outputSize; output.height = outputSize; }
+            else { const r = rotated(); const k = Math.min(1, 2000 / Math.max(r.w, r.h)); output.width = Math.round(r.w * k); output.height = Math.round(r.h * k); }
+            redraw(output);
+            const blob = await new Promise((ok, fail) => output.toBlob((value) => value ? ok(value) : fail(new Error('圖片處理失敗')), 'image/webp', 0.9));
+            close(new File([blob], `${file.name.replace(/\.[^.]+$/, '')}-${mode === 'square' ? 'square' : 'edit'}.webp`, { type: 'image/webp' }));
+          } catch (error) {
+            if (!closed) { closed = true; document.removeEventListener('keydown', onKeydown); bitmap.close(); overlay.remove(); }
+            reject(error);
+          }
+        };
+        // 鍵盤：Esc 取消、Enter 套用、方向鍵微調位置（Shift 加大）
+        const onKeydown = (event) => {
+          if (closed) return;
+          if (event.key === 'Escape') { close(undefined); return; }
+          if (event.key === 'Enter' && document.activeElement === canvas) { save.click(); return; }
+          if (mode === 'square' && document.activeElement === canvas && event.key.startsWith('Arrow')) {
+            event.preventDefault();
+            const step = event.shiftKey ? 40 : 8;
+            if (event.key === 'ArrowLeft') offsetX += step;
+            if (event.key === 'ArrowRight') offsetX -= step;
+            if (event.key === 'ArrowUp') offsetY += step;
+            if (event.key === 'ArrowDown') offsetY -= step;
+            clamp(); redraw();
+          }
+        };
         document.addEventListener('keydown', onKeydown);
-        canvas.addEventListener('pointerdown', (event) => { drag = { x: event.clientX, y: event.clientY }; canvas.setPointerCapture(event.pointerId); });
-        canvas.addEventListener('pointermove', (event) => { if (!drag) return; offsetX += event.clientX - drag.x; offsetY += event.clientY - drag.y; drag = { x: event.clientX, y: event.clientY }; const rotatedWidth = rotation % 180 ? bitmap.height : bitmap.width; const rotatedHeight = rotation % 180 ? bitmap.width : bitmap.height; const fit = Math.max(canvas.width / rotatedWidth, canvas.height / rotatedHeight) * scale; const limitX = Math.max(0, (rotatedWidth * fit - canvas.width) / 2); const limitY = Math.max(0, (rotatedHeight * fit - canvas.height) / 2); offsetX = Math.max(-limitX, Math.min(limitX, offsetX)); offsetY = Math.max(-limitY, Math.min(limitY, offsetY)); redraw(); });
-        canvas.addEventListener('pointerup', () => { drag = null; }); canvas.addEventListener('pointercancel', () => { drag = null; });
+        canvas.addEventListener('wheel', (event) => { if (mode !== 'square') return; event.preventDefault(); setScale(scale - event.deltaY * 0.0015); }, { passive: false });
+        canvas.addEventListener('pointerdown', (event) => { if (mode !== 'square') return; drag = { x: event.clientX, y: event.clientY }; stage.classList.add('is-dragging'); canvas.setPointerCapture(event.pointerId); });
+        canvas.addEventListener('pointermove', (event) => {
+          if (!drag) return;
+          const k = canvas.width / canvas.getBoundingClientRect().width;
+          offsetX += (event.clientX - drag.x) * k; offsetY += (event.clientY - drag.y) * k;
+          drag = { x: event.clientX, y: event.clientY }; clamp(); redraw();
+        });
+        const endDrag = () => { drag = null; stage.classList.remove('is-dragging'); };
+        canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
         overlay.addEventListener('click', (event) => { if (event.target === overlay) close(undefined); });
-        document.body.appendChild(overlay); redraw(); save.focus();
+        document.body.appendChild(overlay);
+        setMode('square');
+        canvas.focus();
       });
     }
 
@@ -2520,7 +2608,16 @@ const shopProductsHref = `${shopAdminHref}/products`;
           const src = URL.createObjectURL(file);
           const item = document.createElement('article');
           item.className = 'thumb thumb--pending';
-          item.innerHTML = `<span class="pending-tag">新圖片</span><img src="${src}" alt="${file.name}"><div class="ops"><button type="button" data-rm="${idx}">移除圖片</button></div>`;
+          item.innerHTML = `<span class="pending-tag">新圖片</span><img src="${src}" alt="${file.name}"><div class="ops">${state.model === 'product' ? `<button type="button" data-crop="${idx}">裁切</button>` : ''}<button type="button" data-rm="${idx}">移除圖片</button></div>`;
+          // 還沒上傳的新圖片也可以先裁切成正方形
+          const cropNew = item.querySelector('button[data-crop]');
+          if (cropNew) cropNew.onclick = async () => {
+            const cropped = await cropSquareImage(file, { title: '編輯商品圖片', outputSize: 1600, allowOriginal: true }).catch(() => null);
+            if (!cropped) return;
+            state.pendingUploads[field][idx] = cropped;
+            renderPending();
+            markDirty();
+          };
           const rm = item.querySelector('button[data-rm]');
           if (rm) {
             rm.onclick = () => {
@@ -2553,7 +2650,29 @@ const shopProductsHref = `${shopAdminHref}/products`;
         const l = el.querySelector('[data-a="l"]');
         const r = el.querySelector('[data-a="r"]');
         const d = el.querySelector('[data-a="d"]');
+        const crop = el.querySelector('[data-a="c"]');
         const img = el.querySelector('img');
+        // 裁切：讀取原圖 → 正方形裁切（可拖曳位移、縮放）→ 上傳成新圖片取代這一張
+        if (crop instanceof HTMLButtonElement && img instanceof HTMLImageElement) crop.onclick = async () => {
+          crop.disabled = true;
+          try {
+            setStatus('讀取原圖中…');
+            const original = img.src.startsWith('blob:') ? img.src : `/api/admin/image-proxy?url=${encodeURIComponent(img.src.split('?')[0])}`;
+            const blob = await (await fetch(original)).blob();
+            const cropped = await cropSquareImage(new File([blob], 'product.webp', { type: blob.type || 'image/webp' }), { title: '編輯商品圖片', outputSize: 1600, allowOriginal: true });
+            if (!cropped) { setStatus(''); return; }
+            setStatus('上傳裁切後的圖片…');
+            const id = await uploadOne(cropped);
+            el.dataset.id = String(id);
+            img.src = URL.createObjectURL(cropped);
+            markDirty();
+            setStatus('已裁切，按「儲存」後生效');
+          } catch (error) {
+            setStatus(`裁切失敗：${error instanceof Error ? error.message : '請稍後再試'}`);
+          } finally {
+            crop.disabled = false;
+          }
+        };
         const existingBadge = el.querySelector('.order-badge');
         if (!existingBadge) {
           const badge = document.createElement('span');
@@ -2602,7 +2721,8 @@ const shopProductsHref = `${shopAdminHref}/products`;
         const c = document.createElement('article');
         c.className = 'thumb';
         c.dataset.id = String(m?.id ?? '');
-        c.innerHTML = `<img src="${src}" alt=""><div class="ops"><button type="button" class="op-btn op-left" data-a="l" aria-label="左移"><i class="fa-solid fa-arrow-left"></i></button><button type="button" class="op-btn op-right" data-a="r" aria-label="右移"><i class="fa-solid fa-arrow-right"></i></button><button type="button" class="op-btn op-del" data-a="d" aria-label="移除"><i class="fa-solid fa-trash"></i></button></div>`;
+        const cropBtn = state.model === 'product' ? '<button type="button" class="op-btn op-crop" data-a="c" aria-label="裁切成正方形" title="裁切／調整位置"><i class="fa-solid fa-crop-simple"></i></button>' : '';
+        c.innerHTML = `<img src="${src}" alt=""><div class="ops"><button type="button" class="op-btn op-left" data-a="l" aria-label="左移"><i class="fa-solid fa-arrow-left"></i></button><button type="button" class="op-btn op-right" data-a="r" aria-label="右移"><i class="fa-solid fa-arrow-right"></i></button>${cropBtn}<button type="button" class="op-btn op-del" data-a="d" aria-label="移除"><i class="fa-solid fa-trash"></i></button></div>`;
         grid.appendChild(c);
       });
       mediaBind(card);
@@ -7040,4 +7160,83 @@ ${describePlan(plan)}`, { okLabel: "套用變更" });
   /* 內文編輯器：右下角可拖曳調整高度（同輸入框） */
   .adminx .rb__area { resize: vertical; overflow: auto; height: 260px; min-height: 140px; max-height: none; }
   @media (max-width: 760px) { .adminx .rb__area { height: 220px; } }
+
+  /* ── 啟用規格時：緊湊排版（列高 36、縮圖 36、間距縮小） ── */
+  .adminx .product-variant-editor.is-specification-enabled .product-specification-groups { gap: 8px; }
+  .adminx .product-variant-editor.is-specification-enabled .product-specification-group { gap: 6px; padding: 10px; }
+  .adminx .product-variant-editor.is-specification-enabled .product-specification-group__head { align-items: center; gap: 6px; }
+  .adminx .product-variant-editor.is-specification-enabled .product-specification-group__head input { min-height: 36px !important; padding-block: 6px !important; }
+  .adminx .product-variant-editor.is-specification-enabled .product-specification-options { gap: 4px; }
+  .adminx .product-variant-editor.is-specification-enabled .product-specification-option { gap: 6px; padding: 0; border: 0; background: transparent; }
+  .adminx .product-variant-editor.is-specification-enabled .product-specification-option__name input { min-height: 36px !important; padding-block: 6px !important; }
+  .adminx .product-variant-editor.is-specification-enabled .product-specification-option__image { width: 36px !important; height: 36px !important; min-height: 36px !important; border-radius: 8px; font-size: 10px; }
+  .adminx .product-variant-editor.is-specification-enabled .product-specification-option__image img { width: 100% !important; height: 100% !important; object-fit: cover; border-radius: 7px; }
+  .adminx .product-variant-editor.is-specification-enabled .product-specification-option__clear { width: 18px; height: 18px; top: -5px; right: -5px; }
+  .adminx .product-variant-editor.is-specification-enabled .product-specification-option__clear svg { width: 11px; height: 11px; }
+  .adminx .product-variant-editor.is-specification-enabled .product-specification-drag, .adminx .product-variant-editor.is-specification-enabled .product-specification-delete { width: 32px !important; height: 32px !important; min-height: 32px !important; }
+  .adminx .product-variant-editor.is-specification-enabled .product-specification-group > button, .adminx .product-variant-editor.is-specification-enabled .product-specification-add { min-height: 32px !important; padding-block: 0 !important; }
+  .adminx .product-variant-editor.is-specification-enabled .product-specification-group :is(small) { font-size: 11px; }
+  .adminx .product-variant-editor.is-specification-enabled .product-specification-group { --spec-thumb-column: 36px; }
+  .adminx .product-variant-editor.is-specification-enabled .product-specification-option__media { width: 36px !important; height: 36px !important; }
+  .adminx .product-variant-editor.is-specification-enabled button.product-specification-option__image { width: 36px !important; height: 36px !important; min-width: 36px !important; }
+
+  /* ── 規格表卡片：緊湊排版（價格／庫存輸入框 36 高、說明只在第一張顯示） ── */
+  .adminx .product-commerce-list { gap: 6px !important; }
+  .adminx .product-commerce-sku:not(.is-simple) { gap: 6px 10px !important; padding: 8px 10px !important; border-radius: 8px !important; }
+  .adminx .product-commerce-sku:not(.is-simple) .product-commerce-sku__identity { padding-bottom: 6px !important; }
+  .adminx .product-commerce-sku:not(.is-simple) .product-commerce-sku__identity strong { font-size: 14px !important; }
+  .adminx .product-commerce-sku:not(.is-simple) .product-commerce-sale-options { min-height: 28px !important; }
+  .adminx .product-commerce-sku:not(.is-simple) .product-commerce-sale-options label { min-height: 26px !important; padding: 0 9px !important; font-size: 12px !important; }
+  .adminx .product-commerce-sku:not(.is-simple) > label[data-column] { gap: 3px !important; }
+  .adminx .product-commerce-sku:not(.is-simple) > label[data-column] > span { font-size: 12.5px !important; }
+  .adminx .product-commerce-sku:not(.is-simple) > label[data-column] > input { min-height: 36px !important; height: 36px !important; padding: 0 10px !important; font-size: 15px !important; }
+  .adminx .product-commerce-list > .product-commerce-sku:not(.is-simple):not(:first-child) .product-commerce-simple-help { display: none; }
+  .adminx .product-commerce-sku:not(.is-simple) .product-commerce-sku__extra > summary { min-height: 28px !important; padding-block: 4px !important; font-size: 12.5px !important; }
+
+  /* 商品圖片：預覽改正方形（與前台一致），操作鈕自動排列，裁切鈕用紫色區分 */
+  .adminx[data-model="product"] [data-field="image"] .thumb img { aspect-ratio: 1 / 1; }
+  .adminx [data-field="image"] .ops { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
+  .op-crop { background: #7c3aed !important; }
+  .adminx .thumb--pending .ops { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
+
+  /* ── 圖片編輯視窗 v2 ── */
+  .cropper-v2 { width: min(420px, calc(100vw - 24px)); gap: 14px; }
+  .cropper-v2 .product-image-cropper__head { display: grid; gap: 4px; }
+  .cropper-v2 .product-image-cropper__head strong { font-size: 17px; }
+  .cropper-v2 .product-image-cropper__head span { color: #64748b; font-size: 13px; line-height: 1.5; }
+  .cropper-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 10px; background: #eef3f2; }
+  .cropper-mode { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 38px; border: 0; border-radius: 8px; background: transparent; color: #52676b; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+  .cropper-mode[aria-checked="true"] { background: #fff; color: #0f5f57; box-shadow: 0 1px 3px rgba(15, 23, 42, .12); }
+  .cropper-mode:focus-visible, .cropper-tool:focus-visible, .cropper-v2 canvas:focus-visible { outline: 2px solid #0f766e; outline-offset: 2px; }
+  .cropper-stage { position: relative; display: grid; place-items: center; padding: 10px; border-radius: 12px; background: repeating-conic-gradient(#f1f5f4 0 25%, #fff 0 50%) 0 0 / 16px 16px; }
+  .cropper-stage canvas { display: block; width: auto !important; height: auto !important; max-width: 100%; max-height: 52vh; border-radius: 6px; box-shadow: 0 2px 10px rgba(15, 23, 42, .15); touch-action: none; }
+  .cropper-v2[data-mode="square"] .cropper-stage canvas { cursor: grab; aspect-ratio: 1 / 1; width: 100% !important; }
+  .cropper-stage.is-dragging canvas { cursor: grabbing; }
+  /* 拖曳時顯示九宮格參考線 */
+  .cropper-stage::after { content: ''; position: absolute; inset: 10px; border-radius: 6px; pointer-events: none; opacity: 0; transition: opacity .15s; background:
+    linear-gradient(to right, transparent calc(33.33% - .5px), rgba(255,255,255,.75) calc(33.33% - .5px), rgba(255,255,255,.75) calc(33.33% + .5px), transparent calc(33.33% + .5px), transparent calc(66.66% - .5px), rgba(255,255,255,.75) calc(66.66% - .5px), rgba(255,255,255,.75) calc(66.66% + .5px), transparent calc(66.66% + .5px)),
+    linear-gradient(to bottom, transparent calc(33.33% - .5px), rgba(255,255,255,.75) calc(33.33% - .5px), rgba(255,255,255,.75) calc(33.33% + .5px), transparent calc(33.33% + .5px), transparent calc(66.66% - .5px), rgba(255,255,255,.75) calc(66.66% - .5px), rgba(255,255,255,.75) calc(66.66% + .5px), transparent calc(66.66% + .5px)); }
+  .cropper-v2[data-mode="square"] .cropper-stage.is-dragging::after { opacity: 1; }
+  .cropper-zoom { display: grid; grid-template-columns: 36px minmax(0, 1fr) 36px 48px; align-items: center; gap: 8px; }
+  .cropper-zoom[hidden] { display: none; }
+  .cropper-zoom input { width: 100%; accent-color: #0f766e; }
+  .cropper-zoom__value { color: #52676b; font-size: 13px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+  .cropper-tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .cropper-tool { display: grid; place-items: center; min-height: 40px; border: 1px solid #dbe4e2; border-radius: 10px; background: #fff; color: #334155; font-size: 15px; cursor: pointer; }
+  .cropper-tool:hover { border-color: #0f766e; color: #0f766e; background: #f0fdfa; }
+  .cropper-zoom .cropper-tool { min-height: 36px; }
+  .cropper-v2 .product-image-cropper__foot { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; padding-top: 12px; border-top: 1px solid #eef2f1; }
+  .cropper-v2 .product-image-cropper__foot button { min-height: 44px; font-size: 15px; }
+  .cropper-v2 > .cropper-modes, .cropper-v2 > .cropper-stage, .cropper-v2 > .cropper-zoom, .cropper-v2 > .cropper-tools, .cropper-v2 > .product-image-cropper__foot { width: 100%; box-sizing: border-box; justify-self: stretch; }
+  .cropper-v2[data-mode="original"] .cropper-stage canvas { aspect-ratio: auto !important; width: auto !important; height: auto !important; max-width: 100% !important; }
+  .cropper-v2 .cropper-tool, .cropper-v2 .cropper-mode { width: 100%; }
+  .cropper-v2 [data-cropper-hint] { display: none; }
+  /* 圖片區左右延伸，距視窗邊緣 5 */
+  .cropper-v2 > .cropper-stage { width: calc(100% + 30px); margin-inline: -15px; padding: 0; border-radius: 8px; }
+  .cropper-v2 .cropper-stage canvas { max-width: 100% !important; border-radius: 8px; }
+  .cropper-v2[data-mode="square"] .cropper-stage canvas { width: 100% !important; }
+  .cropper-stage::after { inset: 0; border-radius: 8px; }
+  /* 編輯視窗：水平、垂直置中，寬度不超出畫面 */
+  .product-image-cropper:has(.cropper-v2) { display: grid !important; place-items: center !important; box-sizing: border-box; padding: max(12px, env(safe-area-inset-top, 0px)) 12px max(12px, env(safe-area-inset-bottom, 0px)) !important; overflow-y: auto; }
+  .cropper-v2 { width: min(420px, 100%) !important; max-width: 100% !important; box-sizing: border-box; margin: auto !important; }
 </style>

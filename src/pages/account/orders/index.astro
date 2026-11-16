@@ -47,7 +47,7 @@ const orderTime = (date: Date) => {
 ---
 
 <AccountLayout title="我的訂單｜水博館水族">
-	<PushOptIn title="通知" />
+	<PushOptIn title="通知" hideWhenOn />
 	{allRows.length > 0 && (
 		<nav class="status-tabs" aria-label="依訂單狀態篩選">
 			{statusGroups.map((group) => {

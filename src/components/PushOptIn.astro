@@ -12,15 +12,17 @@ interface Props {
 	/** compact：放在訂單頁的精簡卡片；預設為會員中心的完整卡片 */
 	variant?: 'compact' | 'full';
 	title?: string;
+	/** 已開啟時隱藏（訂單頁用；已開啟的管理放在「登入與安全」） */
+	hideWhenOn?: boolean;
 }
 
-const { variant = 'full', title = '通知' } = Astro.props;
+const { variant = 'full', title = '通知', hideWhenOn = false } = Astro.props;
 const enabled = isPushConfigured() && Boolean(Astro.locals.user);
 const publicKey = getVapidPublicKey();
 ---
 
 {enabled && (
-	<section class:list={['push-optin', `push-optin--${variant}`]} data-push-optin data-vapid-key={publicKey} hidden>
+	<section class:list={['push-optin', `push-optin--${variant}`]} data-push-optin data-vapid-key={publicKey} data-hide-on={hideWhenOn ? '1' : undefined} hidden>
 		<span class="push-optin__icon" aria-hidden="true"><i class="fa-solid fa-bell"></i></span>
 		<div class="push-optin__text">
 			<strong data-push-title>{title}</strong>
@@ -43,6 +45,7 @@ const publicKey = getVapidPublicKey();
 )}
 
 <script>
+	import { askConfirm } from '../scripts/confirmSheet';
 	type State = 'off' | 'on' | 'denied' | 'ios-install' | 'in-app' | 'unsupported';
 
 	const ua = navigator.userAgent;
@@ -88,6 +91,8 @@ const publicKey = getVapidPublicKey();
 
 		const render = (state: State) => {
 			box.dataset.state = state;
+			// 訂單頁：已開啟就不再顯示（改到「登入與安全」管理）
+			box.hidden = state === 'on' && box.dataset.hideOn === '1';
 			guide.hidden = state !== 'ios-install';
 			blocked.hidden = state !== 'denied';
 			if (state === 'denied') blocked.querySelector('ol')!.innerHTML = blockedSteps().map((step) => `<li>${step}</li>`).join('');
@@ -95,7 +100,7 @@ const publicKey = getVapidPublicKey();
 			button.hidden = state === 'in-app';
 			const text: Record<State, [string, string]> = {
 				off: ['開啟通知', '訂單進度、新魚到貨與優惠活動，第一時間通知您'],
-				on: ['關閉', '已開啟：訂單進度與優惠活動會通知這台裝置'],
+				on: ['關閉', '已開啟：訂單與優惠通知這台裝置'],
 				denied: ['我改好了', '通知被瀏覽器封鎖了，照下方步驟改成允許就能收到'],
 				'ios-install': ['我加好了', 'iPhone 需要先把網站加入主畫面才能收到通知'],
 				'in-app': ['', '請用 Safari 或 Chrome 開啟本頁，才能開啟通知'],
@@ -129,6 +134,8 @@ const publicKey = getVapidPublicKey();
 				if (next === 'denied') desc.textContent = '還是封鎖中，請照下方步驟改成「允許」後再試一次';
 				return;
 			}
+			// 關閉通知前再確認一次，避免誤觸
+			if (state === 'on' && !(await askConfirm('確定關閉這台裝置的通知？\n關閉後就收不到訂單進度與優惠活動通知。', { okLabel: '關閉通知', danger: true }))) return;
 			button.disabled = true;
 			try {
 				const reg = await getRegistration();

@@ -252,7 +252,14 @@ function buildSpecs(row: unknown[], idx: Record<string, number>, rowNumber: numb
 	return specs;
 }
 
-const specSignature = (specs: Spec[]) => JSON.stringify(specs.map((s) => [s.name.trim(), s.options.map((o) => o.name.trim())]));
+/** 商品網址代號：5 碼小寫英文＋數字（與後台新增商品相同規則） */
+const randomSlug5 = () => {
+	const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+	const bytes = crypto.getRandomValues(new Uint8Array(5));
+	return Array.from(bytes, (b) => chars[b % chars.length]).join('');
+};
+
+const specSignature =(specs: Spec[]) => JSON.stringify(specs.map((s) => [s.name.trim(), s.options.map((o) => o.name.trim())]));
 
 /** 讀取 Excel 並和目前資料比對，回傳要變更的項目與錯誤（不會寫入） */
 export async function previewProductsExcel(file: File): Promise<ImportPlan> {
@@ -323,10 +330,15 @@ export async function previewProductsExcel(file: File): Promise<ImportPlan> {
 					const sellingPrice = has('price') ? parseWhole(row[idx.price], '新商品售價', rowNumber, 0, 9_999_999) ?? 0 : 0;
 					const onHand = has('stock') ? parseWhole(row[idx.stock], '新商品庫存', rowNumber, 0, 9_999_999) ?? -1 : -1;
 					const data: Record<string, unknown> = { name, category: category.id, enabled, excerpt, body, seoTitle, seoKeywords, seoDescription };
-					if (slug) data.slug = slug;
+					// 網址代號留空：比照後台新增，自動產生 5 碼（小寫英文＋數字），避開已存在與同一份檔案裡的代號
+					if (!slug) {
+						do slug = randomSlug5(); while (slugOwner.has(slug));
+						slugOwner.set(slug, `new-${rowNumber}`);
+					}
+					data.slug = slug;
 					if (specs.length) { data.specificationsEnabled = true; data.specifications = specs; }
 					const specLabel = specs.length ? `規格 ${specs.map((s) => `${s.name}×${s.options.length}`).join('、')}` : '單一規格';
-					plan.products.push({ kind: 'create', id: '', label: name, fields: [`分類 ${category.name}`, specLabel, `售價 ${priceText(sellingPrice)}`, `庫存 ${stockText(onHand)}`, enabled ? '上架' : '下架'], data, needsSync: true, initial: { sellingPrice, onHand } });
+					plan.products.push({ kind: 'create', id: '', label: name, fields: [`網址 /product/${slug}`, `分類 ${category.name}`, specLabel, `售價 ${priceText(sellingPrice)}`, `庫存 ${stockText(onHand)}`, enabled ? '上架' : '下架'], data, needsSync: true, initial: { sellingPrice, onHand } });
 					return;
 				}
 

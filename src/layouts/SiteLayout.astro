@@ -29,7 +29,8 @@ if (user) {
 const [categories, promoTabs] = await Promise.all([getAllCategories(), getVisiblePromoTabs()]);
 const currentPath = Astro.url.pathname.replace(/\/+$/, '') || '/';
 const isCurrent = (href: string) => (href === '/' ? currentPath === '/' : currentPath === href || currentPath.startsWith(`${href}/`));
-const promoLinks = promoTabs.map((tab) => ({ href: `/promo/${tab.slug}`, label: tab.shortLabel }));
+// 手機選單用分頁全名（去掉表情符號，前面已有標籤圖示）；電腦版導覽列空間小，維持簡稱
+const promoLinks = promoTabs.map((tab) => ({ href: `/promo/${tab.slug}`, label: tab.shortLabel, fullLabel: tab.label.replace(/\p{Extended_Pictographic}/gu, '').trim() }));
 const accountLink = user ? { href: '/account', label: '會員中心' } : { href: '/account/login', label: '登入' };
 ---
 
@@ -62,10 +63,7 @@ const accountLink = user ? { href: '/account', label: '會員中心' } : { href:
 					<nav class="mobile-menu-panel" aria-label="主要導覽">
 						<a href="/" aria-current={isCurrent('/') ? 'page' : undefined}><i class="fa-solid fa-house" aria-hidden="true"></i>首頁</a>
 						<a href="/products/1"><i class="fa-solid fa-fish" aria-hidden="true"></i>全部商品</a>
-						<div class="mobile-menu-cats">
-							{categories.map((c) => <a href={`/products/1?category=${encodeURIComponent(c.id)}`}>{c.label}</a>)}
-						</div>
-						{promoLinks.map((l) => <a href={l.href} aria-current={isCurrent(l.href) ? 'page' : undefined}><i class="fa-solid fa-tag" aria-hidden="true"></i>{l.label}</a>)}
+						{promoLinks.map((l) => <a href={l.href} aria-current={isCurrent(l.href) ? 'page' : undefined}><i class="fa-solid fa-tag" aria-hidden="true"></i>{l.fullLabel}</a>)}
 						<hr />
 						<a href="/cart" aria-current={isCurrent('/cart') ? 'page' : undefined}><i class="fa-solid fa-bag-shopping" aria-hidden="true"></i>購物車{cartCount > 0 ? `（${cartCount}）` : ''}</a>
 						<a href={accountLink.href}><i class="fa-solid fa-user" aria-hidden="true"></i>{accountLink.label}</a>

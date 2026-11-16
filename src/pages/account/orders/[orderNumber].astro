@@ -120,7 +120,7 @@ const dollars = (amount: number) => `$${new Intl.NumberFormat('zh-TW').format(am
 		{order.status === 'CANCELLED' && <p class="cancelled-status">此訂單已取消</p>}
 	</header>
 
-	{['PENDING_PAYMENT', 'PAYMENT_SUBMITTED', 'PAID', 'PROCESSING'].includes(order.status) && <PushOptIn variant="compact" />}
+	{['PENDING_PAYMENT', 'PAYMENT_SUBMITTED', 'PAID', 'PROCESSING'].includes(order.status) && <PushOptIn variant="compact" hideWhenOn />}
 
 	{error && <p class="banner error">{error}</p>}
 

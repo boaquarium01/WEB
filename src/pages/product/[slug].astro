@@ -256,7 +256,7 @@ const images = [...new Set([
 		}
 	}
 
-	.product-carousel,.carousel-main{position:relative}.carousel-viewport{overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scroll-behavior:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;touch-action:pan-x pinch-zoom}.carousel-viewport::-webkit-scrollbar{display:none}.carousel-track{display:flex;gap:2px}.carousel-slide{position:relative;flex:0 0 100%;min-width:0;box-sizing:border-box;isolation:isolate;contain:paint;clip-path:inset(0);aspect-ratio:4/3;overflow:hidden;padding:0;border:0;background:#e8e8e8;scroll-snap-align:start;scroll-snap-stop:always;cursor:zoom-in;-webkit-tap-highlight-color:transparent}.carousel-slide:focus-visible{outline:3px solid var(--aq-primary);outline-offset:-3px}.carousel-slide__stack{position:absolute;inset:0;overflow:hidden}.carousel-slide__blur{position:absolute;inset:0;width:100%;height:100%;max-width:none;object-fit:cover;filter:blur(26px);transform:scale(1.14);opacity:.9;pointer-events:none}.carousel-slide__image{position:absolute;inset:0;z-index:1;display:block;width:100%;height:100%;max-width:none;max-height:none;margin:0;object-fit:contain;object-position:center;background:transparent}.carousel-nav{position:absolute;top:50%;z-index:3;display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;border:1px solid rgba(0,0,0,.08);border-radius:50%;color:#333;background:rgba(255,255,255,.9);box-shadow:0 1px 6px rgba(0,0,0,.08);transform:translateY(-50%);cursor:pointer;opacity:0;pointer-events:none;transition:opacity .2s ease}.carousel-main:hover .carousel-nav,.carousel-main:focus-within .carousel-nav,.carousel-main.carousel-show-nav .carousel-nav{opacity:1;pointer-events:auto}.carousel-prev{left:10px}.carousel-next{right:10px}.carousel-dots{position:absolute;left:0;right:0;bottom:12px;z-index:2;display:flex;justify-content:center;gap:8px}.carousel-dot{width:9px;height:9px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.75);box-shadow:0 0 0 1px rgba(0,0,0,.2);cursor:pointer}.carousel-dot.is-active{background:#111;box-shadow:0 0 0 2px rgba(255,255,255,.9);transform:scale(1.2)}@media(prefers-reduced-motion:reduce){.carousel-slide__blur{filter:none;transform:none;opacity:.45}.carousel-nav{transition:none}}
+	.product-carousel,.carousel-main{position:relative}.carousel-viewport{overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scroll-behavior:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;touch-action:pan-x pinch-zoom}.carousel-viewport::-webkit-scrollbar{display:none}.carousel-track{display:flex;gap:2px}.carousel-slide{position:relative;flex:0 0 100%;min-width:0;box-sizing:border-box;isolation:isolate;contain:paint;clip-path:inset(0);aspect-ratio:1/1;overflow:hidden;padding:0;border:0;background:#e8e8e8;scroll-snap-align:start;scroll-snap-stop:always;cursor:zoom-in;-webkit-tap-highlight-color:transparent}.carousel-slide:focus-visible{outline:3px solid var(--aq-primary);outline-offset:-3px}.carousel-slide__stack{position:absolute;inset:0;overflow:hidden}.carousel-slide__blur{position:absolute;inset:0;width:100%;height:100%;max-width:none;object-fit:cover;filter:blur(26px);transform:scale(1.14);opacity:.9;pointer-events:none}.carousel-slide__image{position:absolute;inset:0;z-index:1;display:block;width:100%;height:100%;max-width:none;max-height:none;margin:0;object-fit:contain;object-position:center;background:transparent}.carousel-nav{position:absolute;top:50%;z-index:3;display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;border:1px solid rgba(0,0,0,.08);border-radius:50%;color:#333;background:rgba(255,255,255,.9);box-shadow:0 1px 6px rgba(0,0,0,.08);transform:translateY(-50%);cursor:pointer;opacity:0;pointer-events:none;transition:opacity .2s ease}.carousel-main:hover .carousel-nav,.carousel-main:focus-within .carousel-nav,.carousel-main.carousel-show-nav .carousel-nav{opacity:1;pointer-events:auto}.carousel-prev{left:10px}.carousel-next{right:10px}.carousel-dots{position:absolute;left:0;right:0;bottom:12px;z-index:2;display:flex;justify-content:center;gap:8px}.carousel-dot{width:9px;height:9px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.75);box-shadow:0 0 0 1px rgba(0,0,0,.2);cursor:pointer}.carousel-dot.is-active{background:#111;box-shadow:0 0 0 2px rgba(255,255,255,.9);transform:scale(1.2)}.carousel-viewport{transition:opacity .28s ease}.carousel-viewport.is-fading{opacity:0}.carousel-slide.is-entering .carousel-slide__image{animation:carousel-enter .9s cubic-bezier(.2,.7,.2,1)}.carousel-slide.is-entering .carousel-slide__blur{animation:carousel-enter-blur .9s ease-out}@keyframes carousel-enter{from{opacity:.4;transform:scale(1.045)}to{opacity:1;transform:scale(1)}}@keyframes carousel-enter-blur{from{opacity:.4}to{opacity:.9}}/* 圓點：小、半透明；目前那顆是短膠囊，寬度切換不做動畫，避免整排滑動 */.carousel-dots{gap:6px;bottom:10px}.carousel-dot{position:relative;overflow:hidden;width:6px;height:6px;background:rgba(255,255,255,.55);box-shadow:0 0 0 1px rgba(0,0,0,.12);transition:background .25s ease}.carousel-dot.is-active{width:16px;border-radius:999px;background:rgba(17,17,17,.5);box-shadow:0 0 0 1px rgba(255,255,255,.45);transform:none}.is-autoplaying .carousel-dot.is-active{background:rgba(255,255,255,.45)}.is-autoplaying .carousel-dot.is-active::after{content:'';position:absolute;inset:0;border-radius:inherit;background:rgba(17,17,17,.55);transform-origin:left;animation:carousel-progress var(--carousel-autoplay,5.5s) linear forwards}@keyframes carousel-progress{from{transform:scaleX(0)}to{transform:scaleX(1)}}@media(prefers-reduced-motion:reduce){.carousel-slide__blur{filter:none;transform:none;opacity:.45}.carousel-nav{transition:none}.carousel-viewport{transition:none}.carousel-slide.is-entering .carousel-slide__image,.carousel-slide.is-entering .carousel-slide__blur{animation:none}}
 
 	.product-lightbox {
 		position: fixed;
@@ -551,6 +551,15 @@ const images = [...new Set([
 	:global(.cart-added-toast[hidden]) { display: none; }
 	@media (min-width: 900px) { :global(.cart-added-toast) { bottom: 28px; } }
 	@media (prefers-reduced-motion: reduce) { :global(.cart-added-toast) { transition: none; } }
+
+	/* 手機：輪播圖片左右延伸到螢幕邊緣（不留邊框、圓角） */
+	@media (max-width: 767px) {
+		.detail-media { width: auto; margin-left: calc(50% - 50vw); margin-right: calc(50% - 50vw); border: 0; border-radius: 0; box-shadow: none; }
+		.detail-media .carousel-slide { aspect-ratio: 1 / 1; }
+		/* 手機：不顯示麵包屑，圖片貼齊上方的店名列 */
+		.crumb { display: none; }
+		.detail-media { margin-top: -24px; }
+	}
 </style>
 
 <script>
@@ -573,6 +582,8 @@ const images = [...new Set([
 			let ticking = false;
 			let scrollSettleTimer = 0;
 			let userInteracted = false;
+			// 箭頭／圓點觸發的平滑捲動：捲動途中不依位置重畫圓點，避免中間的圓點依序閃過
+			let programmaticScroll = false;
 			const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 			const paintIndex = (activeIndex) => {
 				slides.forEach((slide, i) => slide.setAttribute('aria-hidden', String(i !== activeIndex)));
@@ -591,14 +602,38 @@ const images = [...new Set([
 			const setIndex = (nextIndex, behavior = reducedMotion ? 'auto' : 'smooth') => {
 				index = ((nextIndex % slides.length) + slides.length) % slides.length;
 				window.clearTimeout(scrollSettleTimer);
+				programmaticScroll = behavior === 'smooth';
 				viewport.scrollTo({ left: slideLeft(index), behavior });
 				paintIndex(index);
 			};
-			const stop = () => { if (timer) window.clearInterval(timer); timer = 0; };
+			const AUTOPLAY_MS = 5500;
+			// 自動輪播：淡出 → 換圖 → 新圖輕微放大淡入（手動滑動維持原本的滑動）
+			const autoAdvance = () => {
+				const nextIndex = index + 1;
+				viewport.classList.add('is-fading');
+				window.setTimeout(() => {
+					setIndex(nextIndex, 'auto');
+					const slide = slides[index];
+					slide.classList.remove('is-entering');
+					void slide.offsetWidth;
+					slide.classList.add('is-entering');
+					viewport.classList.remove('is-fading');
+					restartProgress();
+				}, 280);
+			};
+			// 目前圓點顯示「下一張」的倒數進度
+			const restartProgress = () => {
+				root.classList.remove('is-autoplaying');
+				void root.offsetWidth;
+				if (timer) root.classList.add('is-autoplaying');
+			};
+			const stop = () => { if (timer) window.clearInterval(timer); timer = 0; root.classList.remove('is-autoplaying'); };
 			const start = () => {
 				stop();
 				if (userInteracted || reducedMotion || document.hidden) return;
-				timer = window.setInterval(() => setIndex(index + 1, 'auto'), 5500);
+				timer = window.setInterval(autoAdvance, AUTOPLAY_MS);
+				root.style.setProperty('--carousel-autoplay', `${AUTOPLAY_MS}ms`);
+				restartProgress();
 			};
 			root.addEventListener('product:select-image', (event) => {
 				const url = (event as CustomEvent<{ url: string }>).detail.url;
@@ -617,7 +652,7 @@ const images = [...new Set([
 			prev?.addEventListener('click', () => navigate(index - 1));
 			next?.addEventListener('click', () => navigate(index + 1));
 			dots.forEach((dot, i) => dot.addEventListener('click', () => navigate(i)));
-			viewport.addEventListener('pointerdown', () => { userInteracted = true; stop(); }, { passive: true });
+			viewport.addEventListener('pointerdown', () => { userInteracted = true; programmaticScroll = false; stop(); }, { passive: true });
 			viewport.addEventListener('pointerup', start, { passive: true });
 			viewport.addEventListener('pointercancel', start, { passive: true });
 			main.addEventListener('pointerdown', (event) => {
@@ -628,8 +663,8 @@ const images = [...new Set([
 			}, { passive: true });
 			viewport.addEventListener('scroll', () => {
 				window.clearTimeout(scrollSettleTimer);
-				scrollSettleTimer = window.setTimeout(() => { index = visibleIndex(); paintIndex(index); }, 150);
-				if (ticking) return;
+				scrollSettleTimer = window.setTimeout(() => { programmaticScroll = false; index = visibleIndex(); paintIndex(index); }, 150);
+				if (programmaticScroll || ticking) return;
 				ticking = true;
 				requestAnimationFrame(() => {
 					ticking = false;
