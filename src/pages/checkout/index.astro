@@ -14,6 +14,7 @@ import { notifyShopEvent } from '../../lib/services/shop-notify';
 import { pushOrderCreated } from '../../lib/services/order-notify';
 import { isSyntheticProviderEmail } from '../../lib/auth/policies.js';
 import { readCvsStore } from '../../lib/ecpay/cvs-store-cookie';
+import { getCustomerByUserId } from '../../lib/services/customer';
 import { CVS_LABEL, isCvsSubType } from '../../lib/ecpay/logistics';
 import { hasLiveProducts } from '../../lib/services/cvs-shipping';
 
@@ -24,6 +25,7 @@ const cvsStore = readCvsStore(Astro.cookies);
 
 let error: string | null = null;
 let submittedShippingMethodId = '';
+let submittedReceiver: { name: string; phone: string } | null = null;
 let submittedDiscountCode = '';
 let selectedCartItemIds: string[] | undefined;
 
@@ -31,6 +33,7 @@ if (Astro.request.method === 'POST') {
 	const form = await Astro.request.formData();
 	submittedShippingMethodId = String(form.get('shippingMethodId') ?? '');
 	submittedDiscountCode = String(form.get('discountCode') ?? '').trim();
+	if (form.has('receiverName')) submittedReceiver = { name: String(form.get('receiverName') ?? ''), phone: String(form.get('receiverPhone') ?? '') };
 	if (form.has('cartItemIds')) selectedCartItemIds = form.getAll('cartItemIds').map(String).filter(Boolean);
 	try {
 		const result = await placeOrderFromCart(user.id, {
@@ -38,6 +41,8 @@ if (Astro.request.method === 'POST') {
 			shippingMethodId: submittedShippingMethodId,
 			note: String(form.get('note') ?? ''),
 			cvsStore,
+			receiverName: String(form.get('receiverName') ?? ''),
+			receiverPhone: String(form.get('receiverPhone') ?? ''),
 			...(selectedCartItemIds ? { cartItemIds: selectedCartItemIds } : {}),
 			...(submittedDiscountCode ? { discountCode: submittedDiscountCode } : {}),
 		});
@@ -109,6 +114,14 @@ const usableMethods = cvsBlocked ? shippingMethods.filter((method) => !isCvsSubT
 const pickedMethod = Astro.url.searchParams.get('store') === 'picked' && cvsStore ? usableMethods.find((method) => method.logisticsSubType === cvsStore.subType) : undefined;
 const selectedShippingMethod = usableMethods.find((method) => method.id === submittedShippingMethodId) ?? pickedMethod ?? usableMethods[0] ?? null;
 const mapReturn = (() => { const u = new URL(Astro.url); u.searchParams.delete('store'); return encodeURIComponent(u.pathname + u.search); })();
+const defaultAddress = addresses.find((a) => a.isDefault) ?? addresses[0];
+// 取貨人預設帶入會員資料（姓名、手機），沒有再用預設地址；顧客可自行修改
+const customerProfile = await getCustomerByUserId(user.id).catch(() => null);
+const receiverDefault = submittedReceiver ?? {
+	name: customerProfile?.displayName?.trim() || defaultAddress?.recipientName || user.name || '',
+	phone: customerProfile?.phone?.trim() || defaultAddress?.phone || '',
+};
+const selectedIsCvs = isCvsSubType(selectedShippingMethod?.logisticsSubType ?? null);
 const storeFor = (subType: string | null) => (cvsStore && cvsStore.subType === subType ? cvsStore : null);
 const shippingFee = selectedShippingMethod ? getShippingFee(selectedShippingMethod, cart.subtotal) : 0;
 const discount = 0;
@@ -146,49 +159,7 @@ const dollars = (amount: number) => `$${new Intl.NumberFormat('zh-TW').format(am
 			<form method="post" class="checkout">
 				{cart.items.map((item) => <input type="hidden" name="cartItemIds" value={item.cartItemId} />)}
 				<section class="panel">
-					<div class="addr-head">
-						<h2>收件地址</h2>
-						{addresses.length > 0 && (
-							<div class="addr-tools">
-								<a class="addr-tool" href={addAddressHref}><i class="fa-solid fa-plus" aria-hidden="true"></i>新增</a>
-								<a class="addr-tool" href={manageAddressHref}><i class="fa-solid fa-pen" aria-hidden="true"></i>修改</a>
-							</div>
-						)}
-					</div>
-					{addresses.length === 0 ? (
-						<div class="addr-empty">
-							<p class="hint">還沒有收件地址，新增後會自動回到這裡繼續結帳。</p>
-							<a class="addr-tool addr-tool--primary" href={addAddressHref}><i class="fa-solid fa-plus" aria-hidden="true"></i> 新增收件地址</a>
-						</div>
-					) : (
-						<ul class="addrs">
-							{addresses.map((a) => (
-								<li>
-									<label class="addr">
-										<input
-											type="radio"
-											name="addressId"
-											value={a.id}
-											required
-											checked={a.id === defaultAddressId}
-										/>
-										<span>
-											<strong>{a.recipientName}</strong>
-											{a.isDefault ? '（預設）' : ''}
-											<br />
-											{a.postalCode} {a.city}
-											{a.district}
-											{a.addressLine}
-											<br />
-											{a.phone}
-										</span>
-									</label>
-								</li>
-							))}
-						</ul>
-					)}
-
-					<h2 class="shipping-heading" id="shipping">配送方式</h2>
+					<h2 id="shipping">配送方式</h2>
 					{shippingMethods.length === 0 ? <p class="hint">目前尚未提供配送方式，請聯絡商店。</p> : <ul class="shipping-options">{shippingMethods.map((method) => {
 						const isCvs = isCvsSubType(method.logisticsSubType);
 						const disabled = isCvs && cvsBlocked;
@@ -196,7 +167,7 @@ const dollars = (amount: number) => `$${new Intl.NumberFormat('zh-TW').format(am
 						const mapHref = isCvs ? `/api/logistics/map?type=${method.logisticsSubType}&return=${mapReturn}` : '';
 						return (
 							<li class:list={['shipping-item', { 'is-cvs': isCvs, 'is-disabled': disabled }]}>
-								<label class="shipping-option" data-fee={method.fee} data-threshold={method.freeShippingThreshold ?? ''} data-cvs-missing={isCvs && !store ? '1' : undefined}><input type="radio" name="shippingMethodId" value={method.id} required disabled={disabled} checked={!disabled && method.id === selectedShippingMethod?.id} /><span><strong>{method.name}</strong><small>{disabled ? '購物車有活體或水草（僅限宅配），無法超商取貨' : <>運費 {dollars(method.fee)}{method.freeShippingThreshold !== null ? ` · 滿 ${dollars(method.freeShippingThreshold)} 免運` : ''}</>}</small></span></label>
+								<label class="shipping-option" data-fee={method.fee} data-threshold={method.freeShippingThreshold ?? ''} data-cvs-missing={isCvs && !store ? '1' : undefined}><input type="radio" name="shippingMethodId" value={method.id} required disabled={disabled} checked={!disabled && method.id === selectedShippingMethod?.id} /><span><strong>{method.name}</strong><small>{disabled ? '購物車商品（僅限宅配），無法超商取貨' : <>運費 {dollars(method.fee)}{method.freeShippingThreshold !== null ? ` · 滿 ${dollars(method.freeShippingThreshold)} 免運` : ''}</>}</small></span></label>
 								{isCvs && !disabled && (
 									<div class="cvs-store">
 										{store ? (
@@ -210,21 +181,65 @@ const dollars = (amount: number) => `$${new Intl.NumberFormat('zh-TW').format(am
 							</li>
 						);
 					})}</ul>}
+					{/* 宅配才需要收件地址；超商取貨只要取貨人姓名與手機 */}
+					<div class="delivery-block" data-delivery="home" hidden={selectedIsCvs}>
+						<div class="addr-head">
+							<h2>收件地址</h2>
+							{addresses.length > 0 && (
+								<div class="addr-tools">
+									<a class="addr-tool" href={addAddressHref}><i class="fa-solid fa-plus" aria-hidden="true"></i>新增</a>
+									<a class="addr-tool" href={manageAddressHref}><i class="fa-solid fa-pen" aria-hidden="true"></i>修改</a>
+								</div>
+							)}
+						</div>
+						{addresses.length === 0 ? (
+							<div class="addr-empty">
+								<p class="hint">還沒有收件地址，新增後會自動回到這裡繼續結帳。</p>
+								<a class="addr-tool addr-tool--primary" href={addAddressHref}><i class="fa-solid fa-plus" aria-hidden="true"></i> 新增收件地址</a>
+							</div>
+						) : (
+							<ul class="addrs">
+								{addresses.map((a) => (
+									<li>
+										<label class="addr">
+											<input
+												type="radio"
+												name="addressId"
+												value={a.id}
+												required
+												checked={a.id === defaultAddressId}
+											/>
+											<span>
+												<strong>{a.recipientName}</strong>
+												{a.isDefault ? '（預設）' : ''}
+												<br />
+												{a.postalCode} {a.city}
+												{a.district}
+												{a.addressLine}
+												<br />
+												{a.phone}
+											</span>
+										</label>
+									</li>
+								))}
+							</ul>
+						)}
+					</div>
+					<div class="delivery-block" data-delivery="cvs" hidden={!selectedIsCvs}>
+						<h2 class="shipping-heading">取貨人</h2>
+						<p class="hint receiver-hint">取貨時需出示證件，姓名請與證件相同。</p>
+						<div class="receiver-fields">
+							<label><span>姓名</span><input name="receiverName" required maxlength="10" autocomplete="name" placeholder="中文 2–5 字" value={receiverDefault.name} /></label>
+							<label><span>手機</span><input name="receiverPhone" required inputmode="tel" maxlength="12" autocomplete="tel" placeholder="09xxxxxxxx" value={receiverDefault.phone} /></label>
+						</div>
+					</div>
+
 					<h2 class="payment-heading">付款方式</h2>
 					<div class="payment-method" aria-label="付款方式：銀行轉帳，目前僅提供此方式">
 						<span class="payment-method-icon" aria-hidden="true"><i class="fa-solid fa-building-columns"></i></span>
 						<span class="payment-method-name"><strong>銀行轉帳</strong><small>目前僅提供此付款方式</small></span>
 						<i class="fa-solid fa-circle-check payment-method-check" aria-hidden="true"></i>
 					</div>
-				</section>
-
-				<section class="panel">
-					<h2>訂單備註</h2>
-					<textarea
-						name="note"
-						rows="1"
-						placeholder="選填：希望到貨時段、門市自取備註等"
-					/>
 				</section>
 
 				<section class="panel">
@@ -242,6 +257,14 @@ const dollars = (amount: number) => `$${new Intl.NumberFormat('zh-TW').format(am
 							</li>
 						))}
 					</ul>
+					{/* 訂單備註：預設只顯示一行小連結，點了才展開輸入框 */}
+					<div class="note-box">
+						<button type="button" class="discount-box__toggle note-box__toggle" data-note-toggle aria-expanded="false" aria-controls="note-entry"><i class="fa-regular fa-pen-to-square" aria-hidden="true"></i>新增訂單備註<i class="fa-solid fa-chevron-down discount-box__chev" aria-hidden="true"></i></button>
+						<div id="note-entry" class="note-box__entry" data-note-entry hidden>
+							<label class="visually-hidden" for="order-note">訂單備註</label>
+							<textarea id="order-note" name="note" rows="2" maxlength="500" placeholder="選填：希望到貨時段、其他需求"></textarea>
+						</div>
+					</div>
 					{/* 折扣碼：按「套用」試算；送出訂單時伺服器會再檢查一次 */}
 					<div class="discount-box" data-discount-box data-initial={submittedDiscountCode}>
 						<input type="hidden" name="discountCode" data-discount-value />
@@ -364,6 +387,32 @@ const dollars = (amount: number) => `$${new Intl.NumberFormat('zh-TW').format(am
 		if (appliedCode) void applyDiscount(appliedCode, true);
 		else if (!autoDismissed) void autoDiscount();
 	};
+
+	// 宅配顯示收件地址；超商顯示取貨人
+	const deliveryBlocks = Array.from(document.querySelectorAll<HTMLElement>('[data-delivery]'));
+	const syncDelivery = () => {
+		const checked = document.querySelector<HTMLInputElement>('input[name="shippingMethodId"]:checked');
+		const kind = checked?.closest('.shipping-item')?.classList.contains('is-cvs') ? 'cvs' : 'home';
+		deliveryBlocks.forEach((block) => {
+			const show = block.dataset.delivery === kind;
+			block.hidden = !show;
+			block.querySelectorAll<HTMLInputElement>('input').forEach((input) => { input.disabled = !show; });
+		});
+	};
+	document.querySelectorAll<HTMLInputElement>('input[name="shippingMethodId"]').forEach((input) => input.addEventListener('change', syncDelivery));
+	syncDelivery();
+
+	// 訂單備註：按下才展開
+	const noteToggle = document.querySelector<HTMLButtonElement>('[data-note-toggle]');
+	const noteEntry = document.querySelector<HTMLElement>('[data-note-entry]');
+	noteToggle?.addEventListener('click', () => {
+		if (!noteEntry) return;
+		const open = noteEntry.hidden;
+		noteEntry.hidden = !open;
+		noteToggle.setAttribute('aria-expanded', String(open));
+		noteToggle.classList.toggle('is-open', open);
+		if (open) noteEntry.querySelector('textarea')?.focus();
+	});
 
 	// 折扣碼
 	const discountBox = document.querySelector<HTMLElement>('[data-discount-box]');
@@ -591,6 +640,14 @@ const dollars = (amount: number) => `$${new Intl.NumberFormat('zh-TW').format(am
 
 	h1 {
 		margin: 0;
+		font-size: clamp(1.6rem, 3vw, 2.1rem);
+		line-height: 1.2;
+		letter-spacing: -.02em;
+	}
+	@media (max-width: 600px) {
+		.head { margin-bottom: .5rem; }
+		.crumb { display: none; }
+		h1 { font-size: 1.35rem; }
 	}
 
 	h2 {
@@ -763,8 +820,8 @@ const dollars = (amount: number) => `$${new Intl.NumberFormat('zh-TW').format(am
 	.payment-method-name small { color:var(--aq-muted); font-size:.78rem; }
 	.payment-method-check { margin-left:auto; color:var(--aq-primary); }
 
-	.head{margin-bottom:1.5rem}.head h1{font-size:clamp(1.9rem,4vw,2.5rem);font-weight:800;letter-spacing:-.04em}.checkout{grid-template-columns:minmax(0,1.2fr) minmax(300px,.8fr);grid-template-areas:"address summary" "note summary" "actions actions";gap:1rem}.checkout>section:nth-of-type(1){grid-area:address}.checkout>section:nth-of-type(2){grid-area:note}.checkout>section:nth-of-type(3){grid-area:summary;position:sticky;top:100px;align-self:start}.panel{padding:1.35rem;border:1px solid #e8ebe6;border-radius:18px;box-shadow:0 10px 30px rgba(35,49,42,.04)}.panel h2{font-size:1.05rem;font-weight:800}.addr{padding:.9rem;border-color:#e4e8e3;border-radius:13px;line-height:1.65;transition:border-color .15s,background .15s}.addr:has(input:checked){border-color:var(--aq-primary);background:#f3f8f5}.addr input{accent-color:var(--aq-primary)}textarea{min-height:2.75rem;border-color:#e0e4df!important;border-radius:12px!important}.checkout .lines{gap:0}.checkout .lines li{padding:.7rem 0;border-bottom:1px solid #edf0ec}.checkout .lines small{color:#89938e}.totals{margin-top:1rem;padding-top:1rem}.totals .grand{margin-top:.5rem;padding-top:.75rem;border-top:1px solid #e8ebe6;font-size:1.18rem}.actions{grid-area:actions}.checkout .btn-primary{min-height:46px;padding:.75rem 1.2rem;border-radius:12px}.checkout .btn-secondary{min-height:46px;padding:.75rem 1.1rem;border-radius:12px}
-	@media(max-width:780px){.checkout{grid-template-columns:1fr;grid-template-areas:"address" "note" "summary" "actions"}.checkout>section:nth-of-type(3){position:static}.actions{justify-content:stretch}.actions>*{flex:1}}
+	.head{margin-bottom:1.5rem}.head h1{font-size:clamp(1.9rem,4vw,2.5rem);font-weight:800;letter-spacing:-.04em}.checkout{grid-template-columns:minmax(0,1.2fr) minmax(300px,.8fr);grid-template-areas:"address summary" "actions actions";gap:1rem}.checkout>section:nth-of-type(1){grid-area:address}.checkout>section:nth-of-type(2){grid-area:summary;position:sticky;top:100px;align-self:start}.panel{padding:1.35rem;border:1px solid #e8ebe6;border-radius:18px;box-shadow:0 10px 30px rgba(35,49,42,.04)}.panel h2{font-size:1.05rem;font-weight:800}.addr{padding:.9rem;border-color:#e4e8e3;border-radius:13px;line-height:1.65;transition:border-color .15s,background .15s}.addr:has(input:checked){border-color:var(--aq-primary);background:#f3f8f5}.addr input{accent-color:var(--aq-primary)}textarea{min-height:2.75rem;border-color:#e0e4df!important;border-radius:12px!important}.checkout .lines{gap:0}.checkout .lines li{padding:.7rem 0;border-bottom:1px solid #edf0ec}.checkout .lines small{color:#89938e}.totals{margin-top:1rem;padding-top:1rem}.totals .grand{margin-top:.5rem;padding-top:.75rem;border-top:1px solid #e8ebe6;font-size:1.18rem}.actions{grid-area:actions}.checkout .btn-primary{min-height:46px;padding:.75rem 1.2rem;border-radius:12px}.checkout .btn-secondary{min-height:46px;padding:.75rem 1.1rem;border-radius:12px}
+	@media(max-width:780px){.checkout{grid-template-columns:1fr;grid-template-areas:"address" "summary" "actions"}.checkout>section:nth-of-type(2){position:static}.actions{justify-content:stretch}.actions>*{flex:1}}
 	@media(max-width:600px){:global(body:has(.checkout) > main.page-main){padding-top:.75rem;padding-bottom:1rem}.head{margin-bottom:.75rem}.checkout{gap:.65rem}.panel{padding:.9rem 1rem}.panel h2{margin-bottom:.5rem}.addrs,.shipping-options{gap:.45rem}.addr{padding:.55rem .65rem;line-height:1.5}.shipping-heading,.payment-heading{margin-top:.9rem}.shipping-option{padding:.65rem .8rem}.payment-method{padding:.65rem .8rem}textarea{min-height:2.75rem}.totals{margin-top:.7rem;padding-top:.65rem}}
 	.checkout .lines li:last-child{border-bottom:0}
 	.checkout .btn-primary{display:inline-flex;align-items:center;justify-content:center;gap:.65rem;white-space:nowrap;overflow:hidden;position:relative;transition:transform .18s ease,box-shadow .18s ease,filter .18s ease}.checkout-confirm-arrow{flex:none;transition:transform .18s ease}.checkout .btn-primary:not(:disabled):not(.is-confirming){animation:checkout-confirm-pulse 2.8s ease-in-out infinite}.checkout .btn-primary:not(:disabled):not(.is-confirming) .checkout-confirm-arrow{animation:checkout-confirm-arrow-loop 2.8s ease-in-out infinite}.checkout .btn-primary:not(:disabled):hover .checkout-confirm-arrow{transform:translateX(4px)}.checkout .btn-primary:not(:disabled):active{transform:scale(.97)}.checkout .btn-primary.is-confirming{animation:checkout-confirm-tap .24s ease-out both}.checkout .btn-primary.is-confirming .checkout-confirm-arrow{animation:checkout-confirm-arrow-loop .24s ease-out both}@keyframes checkout-confirm-pulse{0%,78%,100%{transform:scale(1);box-shadow:0 8px 18px rgba(21,106,102,.18)}84%{transform:scale(1.018);box-shadow:0 0 0 4px #17817b20,0 8px 22px rgba(21,106,102,.24)}90%{transform:scale(1)}}@keyframes checkout-confirm-arrow-loop{0%,78%,100%{transform:translateX(0)}84%{transform:translateX(3px)}90%{transform:translateX(0)}}@keyframes checkout-confirm-tap{50%{transform:scale(.96);filter:brightness(1.12);box-shadow:0 0 0 5px #17817b26}100%{transform:scale(1)}}@media(prefers-reduced-motion:reduce){.checkout .btn-primary,.checkout-confirm-arrow{transition:none!important;animation:none!important}}
@@ -873,8 +930,23 @@ const dollars = (amount: number) => `$${new Intl.NumberFormat('zh-TW').format(am
 		.checkout .actions .checkout-consent{order:2;color:var(--aq-muted);font-size:.8rem;text-align:center}
 	}
 	/* 結帳列已移進明細卡片，格線不再保留空的一列 */
-	@media(min-width:781px){.checkout{grid-template-areas:"address summary" "note summary"}}
-	@media(max-width:780px){.checkout{grid-template-areas:"address" "note" "summary"}}
+	@media(min-width:781px){.checkout{grid-template-areas:"address summary"}}
+	@media(max-width:780px){.checkout{grid-template-areas:"address" "summary"}}
+/* 取貨人 */
+	.delivery-block[hidden]{display:none}
+	.delivery-block>.addr-head{margin-top:1.4rem}
+	@media(max-width:600px){.delivery-block>.addr-head{margin-top:.9rem}}
+	.receiver-hint{margin:-.35rem 0 .6rem;font-size:.82rem}
+	.receiver-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:.6rem}
+	.receiver-fields label{display:grid;gap:.3rem;font-size:.82rem;color:var(--aq-muted);font-weight:650}
+	.receiver-fields input{min-width:0;min-height:42px;padding:0 .8rem;border:1px solid #d9e0dd;border-radius:10px;background:#fff;color:var(--aq-ink);font:inherit;font-size:.95rem}
+	.receiver-fields input:focus{outline:2px solid color-mix(in srgb,var(--aq-primary) 35%,transparent);border-color:var(--aq-primary)}
+/* 訂單備註 */
+	.note-box{margin-top:.85rem;padding-top:.75rem;border-top:1px solid #e8ebe6}
+	.note-box__entry{margin-top:.5rem}
+	.note-box__entry[hidden]{display:none}
+	.note-box__entry textarea{display:block;width:100%;min-height:3.5rem;box-sizing:border-box;padding:.6rem .8rem;border:1px solid #d9e0dd;border-radius:10px;background:#fff;font:inherit;font-size:.9rem;resize:vertical}
+	.note-box + .discount-box{margin-top:.6rem;padding-top:0;border-top:0}
 /* 折扣碼 */
 	.discount-box{margin-top:.85rem;padding-top:.75rem;border-top:1px solid #e8ebe6}
 	.discount-box__toggle{display:inline-flex;align-items:center;gap:.4rem;padding:.2rem 0;border:0;background:none;color:var(--aq-primary-dark);font:inherit;font-size:.88rem;font-weight:700;cursor:pointer}
@@ -898,4 +970,28 @@ const dollars = (amount: number) => `$${new Intl.NumberFormat('zh-TW').format(am
 	.discount-box__msg:empty{display:none}
 	.discount-box__msg.is-error{color:#b4443a}
 	.discount-row dd{color:#c2410c;font-weight:750}
+	/* 購物車／結帳共用頁首（兩頁同一組數值，請一起改） */
+	.head.head { margin-bottom: 1rem; }
+	.head.head .crumb { margin: 0 0 .35rem; color: var(--aq-muted); font-size: .9rem; }
+	.head.head h1 { margin: 0; font-size: 2.1rem; font-weight: 800; line-height: 1.2; letter-spacing: -.03em; }
+	.head.head .steps { padding: .8rem 0 .2rem; }
+	.head.head .step b { font-size: .7rem; }
+	@media (max-width: 600px) {
+		.head.head { margin-bottom: .6rem; }
+		.head.head .crumb { display: none; }
+		.head.head h1 { font-size: 1.5rem; }
+		.head.head .steps { padding: .35rem 0 0; }
+	}
+
+
+
+	/* 手機版不用白色外框：改成白底圓角區塊（左右只留 8px），區塊之間露出頁面底色分隔；區塊內小段落用細線 */
+	@media (max-width: 600px) {
+		.checkout { gap: .55rem; }
+		.checkout > .panel { margin-inline: calc(50% - 50vw + 8px); padding: .9rem calc(50vw - 50% - 8px); border: 0; border-radius: 16px; background: #fff; box-shadow: none; }
+		.checkout > .panel h2 { font-size: 1rem; font-weight: 800; }
+		.checkout > .panel > .delivery-block:not([hidden]), .checkout > .panel > .payment-heading { margin-top: 1rem; padding-top: .9rem; border-top: 1px solid #e8ece9; }
+		.checkout > .panel > .delivery-block > .addr-head, .checkout > .panel > .delivery-block > .shipping-heading { margin-top: 0; }
+	}
+
 </style>

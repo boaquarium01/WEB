@@ -674,7 +674,6 @@ const thumb = (url: string | null) => (url ? `${url}?w=96&h=96&fit=crop&auto=for
 
 <style>
 	.display-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 20px; margin-bottom: 16px; }
-	.display-head h1 { margin: 0; font-size: 26px; }
 	.display-head p { margin: 4px 0 0; color: var(--commerce-muted); font-size: 13px; }
 	.preview-link { display: inline-flex; align-items: center; gap: 6px; color: var(--commerce-primary); font-size: 13px; font-weight: 700; text-decoration: none; }
 	.display-notice { margin: 0 0 14px; padding: 10px 14px; border: 1px solid #c8e8d3; border-radius: 12px; background: #eef8f2; color: #1d6a43; font-size: 13px; font-weight: 650; }
@@ -805,7 +804,6 @@ const thumb = (url: string | null) => (url ? `${url}?w=96&h=96&fit=crop&auto=for
 	/* 手機優化：標題列精簡、主打一行完成、熱銷操作鈕對齊文字欄、未存排序時儲存列固定在底部 */
 	@media (max-width: 700px) {
 		.display-head { flex-wrap: nowrap; align-items: center; margin-bottom: 12px; }
-		.display-head h1 { font-size: 22px; }
 		.display-head p { font-size: 12px; }
 		.preview-link { flex: none; min-height: 36px; padding: 0 12px; border: 1px solid var(--commerce-line); border-radius: 999px; background: #fff; }
 		.display-card { margin-bottom: 12px; border-radius: 13px; }

@@ -39,7 +39,13 @@ async function postToGas(payload: Record<string, unknown>): Promise<void> {
 			redirect: 'follow',
 			signal: controller.signal,
 		});
-		if (!response.ok) console.warn(`[shop-notify] GAS 回應 HTTP ${response.status}`);
+		if (!response.ok) {
+			console.warn(`[shop-notify] GAS 回應 HTTP ${response.status}`);
+			return;
+		}
+		// GAS 出錯時仍回 HTTP 200，要看內容的 ok 才知道是否成功
+		const result = (await response.json().catch(() => null)) as { ok?: boolean; message?: string } | null;
+		if (!result?.ok) console.warn(`[shop-notify] GAS 未處理：${result?.message ?? '回應不是 JSON'}`);
 	} finally {
 		clearTimeout(timer);
 	}

@@ -53,6 +53,9 @@ export type PlaceOrderInput = {
 	discountCode?: string;
 	/** 超商取貨選好的門市（從 cookie 讀，伺服器端再比對配送方式） */
 	cvsStore?: CvsStore | null;
+	/** 超商取貨的收件人（不需要地址，只要姓名與手機） */
+	receiverName?: string;
+	receiverPhone?: string;
 };
 
 export type PlaceOrderResult = {
@@ -62,13 +65,12 @@ export type PlaceOrderResult = {
 	status: string;
 };
 
-function snapshotAddress(address: Address, method: { id: string; name: string }, store?: CvsStore | null): ShippingAddressSnapshot {
-	if (store) {
+function snapshotCvs(receiver: { name: string; phone: string }, method: { id: string; name: string }, store: CvsStore): ShippingAddressSnapshot {
 		return {
-			addressId: address.id,
-			label: address.label,
-			recipientName: address.recipientName,
-			phone: address.phone,
+			addressId: '',
+			label: null,
+			recipientName: receiver.name,
+			phone: receiver.phone,
 			postalCode: '',
 			city: CVS_LABEL[store.subType],
 			district: `${store.storeName}門市`,
@@ -80,7 +82,9 @@ function snapshotAddress(address: Address, method: { id: string; name: string },
 			cvsStoreName: store.storeName,
 			cvsStoreAddress: store.address,
 		};
-	}
+}
+
+function snapshotAddress(address: Address, method: { id: string; name: string }): ShippingAddressSnapshot {
 	return {
 		addressId: address.id,
 		label: address.label,
@@ -135,9 +139,6 @@ export async function placeOrderFromCart(
 	const addressId = String(input.addressId ?? '').trim();
 	const shippingMethodId = String(input.shippingMethodId ?? '').trim();
 	const selectedCartItemIds = input.cartItemIds?.map((id) => String(id).trim()).filter(Boolean);
-	if (!addressId) {
-		throw new Error('請選擇收件地址');
-	}
 	if (!shippingMethodId) throw new Error('請選擇配送方式');
 	if (selectedCartItemIds && selectedCartItemIds.length === 0) throw new Error('請至少選擇一項商品');
 	if (selectedCartItemIds?.some((id) => !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))) {
@@ -145,10 +146,10 @@ export async function placeOrderFromCart(
 	}
 
 	const note = String(input.note ?? '').trim() || null;
-	const address = await getAddressForUser(userId, addressId);
-	if (!address) {
-		throw new Error('找不到收件地址');
-	}
+	// 宅配才需要地址；超商取貨只要收件人姓名與手機（在交易內依配送方式檢查）
+	const address = addressId ? await getAddressForUser(userId, addressId) : null;
+	if (addressId && !address) throw new Error('找不到收件地址');
+	const receiver = { name: String(input.receiverName ?? '').trim(), phone: String(input.receiverPhone ?? '').replace(/[^\d]/g, '') };
 
 	const customer = await ensureCustomerForUser(userId);
 	const cartPreview = await getCartView(userId);
@@ -167,8 +168,10 @@ export async function placeOrderFromCart(
 		const cvsStore = isCvsSubType(shippingMethod.logisticsSubType) ? input.cvsStore ?? null : null;
 		if (isCvsSubType(shippingMethod.logisticsSubType)) {
 			if (!cvsStore || cvsStore.subType !== shippingMethod.logisticsSubType) throw new Error(`請先選擇 ${CVS_LABEL[shippingMethod.logisticsSubType]} 取貨門市`);
-			if (!validReceiverName(address.recipientName)) throw new Error('超商取貨的收件人姓名需為中文 2–5 字（需與取貨證件相同），請修改收件資料');
-			if (!validCellPhone(address.phone)) throw new Error('超商取貨需要收件人手機（09 開頭 10 碼），請修改收件資料');
+			if (!validReceiverName(receiver.name)) throw new Error('取貨人姓名需為中文 2–5 字（需與取貨證件相同）');
+			if (!validCellPhone(receiver.phone)) throw new Error('取貨人手機需為 09 開頭 10 碼');
+		} else if (!address) {
+			throw new Error('請選擇收件地址');
 		}
 
 		const [cart] = await tx
@@ -300,7 +303,7 @@ export async function placeOrderFromCart(
 		}
 
 		const orderNumber = await generateOrderNumber(tx);
-		const shippingAddress = snapshotAddress(address, shippingMethod, cvsStore);
+		const shippingAddress = cvsStore ? snapshotCvs(receiver, shippingMethod, cvsStore) : snapshotAddress(address!, shippingMethod);
 
 		const [order] = await tx
 			.insert(orders)

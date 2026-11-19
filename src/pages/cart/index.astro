@@ -10,6 +10,7 @@ import {
 } from '../../lib/services/cart';
 import { listShippingMethods } from '../../lib/services/shipping';
 import { liveProductIds } from '../../lib/services/cvs-shipping';
+import { shipHintState } from '../../lib/cart-ship-hint';
 import { isCvsSubType } from '../../lib/ecpay/logistics';
 
 export const prerender = false;
@@ -88,13 +89,8 @@ try {
 	shipHints = [];
 }
 const cartHasLive = cart.items.some((item) => liveIds.has(item.productId));
-const shipText = (hint: ShipHint, subtotal: number, homeOnly: boolean) => {
-	if (hint.kind === 'cvs' && homeOnly) return `${hint.name}：購物車有活體或水草，僅限宅配`;
-	if (hint.threshold === null) return `${hint.name}運費 ${formatTwd(hint.fee)}`;
-	if (subtotal >= hint.threshold) return `${hint.name}已免運`;
-	return `${hint.name}再買 ${formatTwd(hint.threshold - subtotal)} 免運（滿 ${formatTwd(hint.threshold)}）`;
-};
-const shipProgress = (hint: ShipHint, subtotal: number) => (hint.threshold ? Math.min(100, Math.round((subtotal / hint.threshold) * 100)) : 0);
+const shipThresholds = { cvs: shipHints.find((h) => h.kind === 'cvs')?.threshold ?? null, home: shipHints.find((h) => h.kind === 'home')?.threshold ?? null };
+const shipNow = shipHintState(cart.subtotal, shipThresholds, cartHasLive);
 /** 商品列的單價／小計不顯示「NT」，只用 $ 開頭 */
 const itemPrice = (amount: number) => `$${new Intl.NumberFormat('zh-TW').format(amount)}`;
 ---
@@ -102,7 +98,7 @@ const itemPrice = (amount: number) => `$${new Intl.NumberFormat('zh-TW').format(
 <SiteLayout title="購物車｜桃園中壢水博館水族" description="購物車" wide productBack={{ href: '/products/1', label: '上一頁' }}>
 	<div class="cart-page" data-cart-id={cart.cartId} data-preserve-selection={Astro.request.method === 'POST' ? 'true' : 'false'}>
 	<header class="head">
-		<div class="title-row"><div><h1>購物車</h1><p class="subhead">確認商品與數量，準備完成訂單。</p></div></div>
+		<p class="crumb"><a href="/">首頁</a> / 購物車</p><h1>購物車</h1>
 		<div class="steps" aria-label="結帳流程"><span class="step active"><b>1</b>購物車</span><i></i><span class="step"><b>2</b>配送與付款</span><i></i><span class="step"><b>3</b>完成訂單</span></div>
 	</header>
 
@@ -152,10 +148,7 @@ const itemPrice = (amount: number) => `$${new Intl.NumberFormat('zh-TW').format(
 					))}
 				</ul></section>
 
-				<aside class="summary" data-cart-summary><p class="summary-title">訂單摘要</p><div class="summary-total"><span>商品小計</span><strong data-summary-total>{formatTwd(cart.subtotal)}</strong></div>{shipHints.length > 0 && <div class="ship-hints">{shipHints.map((hint) => {
-						const blocked = hint.kind === 'cvs' && cartHasLive;
-						return <div class:list={['ship-hint', `ship-hint--${hint.kind}`, { 'is-free': !blocked && hint.threshold !== null && cart.subtotal >= hint.threshold, 'is-blocked': blocked }]} data-ship-hint data-kind={hint.kind} data-fee={hint.fee} data-threshold={hint.threshold ?? ''} data-method={hint.name}><p data-ship-text><i class:list={['fa-solid', hint.kind === 'cvs' ? 'fa-store' : 'fa-truck']} aria-hidden="true"></i><span>{shipText(hint, cart.subtotal, cartHasLive)}</span></p>{hint.threshold !== null && <span class="ship-bar" aria-hidden="true"><i data-ship-progress style={`width:${blocked ? 0 : shipProgress(hint, cart.subtotal)}%`}></i></span>}</div>;
-					})}</div>}<p class="selection-warning" data-selection-warning hidden>請先勾選要結帳的商品</p><a class="checkout-btn" data-checkout-link href={`/checkout?${cart.items.map((item) => `item=${encodeURIComponent(item.cartItemId)}`).join('&')}`}><span data-checkout-label>去買單（{cart.items.length}）</span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a><p class="secure"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i>庫存與價格將於結帳時再次確認</p><div class="payment-note"><i class="fa-solid fa-truck-fast" aria-hidden="true"></i><span>下單後可於訂單頁查看付款與配送資訊</span></div></aside></div>
+				<aside class="summary" data-cart-summary><p class="summary-title">訂單摘要</p><div class="summary-total"><span>商品小計</span><strong data-summary-total>{formatTwd(cart.subtotal)}</strong></div>{shipNow.text && <div class:list={['ship-hint', { 'is-free': shipNow.free }]} data-ship-hint data-cvs={shipThresholds.cvs ?? ''} data-home={shipThresholds.home ?? ''}><p data-ship-text><i class="fa-solid fa-truck" aria-hidden="true"></i><span>{shipNow.text}</span></p><span class="ship-bar" aria-hidden="true"><i data-ship-progress style={`width:${shipNow.progress}%`}></i><b class="ship-mark" data-ship-mark hidden={shipNow.marker === null} style={`left:${shipNow.marker ?? 0}%`}></b></span></div>}<p class="selection-warning" data-selection-warning hidden>請先勾選要結帳的商品</p><a class="checkout-btn" data-checkout-link href={`/checkout?${cart.items.map((item) => `item=${encodeURIComponent(item.cartItemId)}`).join('&')}`}><span data-checkout-label>去買單（{cart.items.length}）</span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a><p class="secure"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i>庫存與價格將於結帳時再次確認</p><div class="payment-note"><i class="fa-solid fa-truck-fast" aria-hidden="true"></i><span>下單後可於訂單頁查看付款與配送資訊</span></div></aside></div>
 			</>
 		)
 	}
@@ -184,6 +177,7 @@ const itemPrice = (amount: number) => `$${new Intl.NumberFormat('zh-TW').format(
 </SiteLayout>
 
 <script>
+	import { shipHintState } from '../../lib/cart-ship-hint';
 	const cartRoot = document.querySelector<HTMLElement>('[data-cart-id]');
 	const cartSummary = document.querySelector<HTMLElement>('[data-cart-summary]');
 	if (cartRoot && cartSummary) {
@@ -246,27 +240,18 @@ const itemPrice = (amount: number) => `$${new Intl.NumberFormat('zh-TW').format(
 			if (totalOutput) totalOutput.textContent = formatMoney(subtotal);
 			// 只看勾選的商品：有活體／水草就僅限宅配
 			const homeOnly = selectedLines.some((line) => line.dataset.live === '1');
-			cartSummary.querySelectorAll<HTMLElement>('[data-ship-hint]').forEach((shipHint) => {
-				const fee = Number(shipHint.dataset.fee ?? 0);
-				const threshold = shipHint.dataset.threshold ? Number(shipHint.dataset.threshold) : null;
-				const method = shipHint.dataset.method ?? '宅配';
-				const blocked = shipHint.dataset.kind === 'cvs' && homeOnly;
+			const shipHint = cartSummary.querySelector<HTMLElement>('[data-ship-hint]');
+			if (shipHint) {
+				const num = (v?: string) => (v ? Number(v) : null);
+				const state = shipHintState(subtotal, { cvs: num(shipHint.dataset.cvs), home: num(shipHint.dataset.home) }, homeOnly);
+				shipHint.classList.toggle('is-free', state.free);
 				const text = shipHint.querySelector<HTMLElement>('[data-ship-text] span');
+				if (text) text.textContent = state.text;
 				const bar = shipHint.querySelector<HTMLElement>('[data-ship-progress]');
-				const free = !blocked && threshold !== null && subtotal >= threshold;
-				shipHint.classList.toggle('is-free', free);
-				shipHint.classList.toggle('is-blocked', blocked);
-				if (text) {
-					text.textContent = blocked
-						? `${method}：購物車有活體或水草，僅限宅配`
-						: threshold === null
-							? `${method}運費 ${formatMoney(fee)}`
-							: free
-								? `${method}已免運`
-								: `${method}再買 ${formatMoney(threshold - subtotal)} 免運（滿 ${formatMoney(threshold)}）`;
-				}
-				if (bar && threshold) bar.style.width = blocked ? '0%' : `${Math.min(100, Math.round((subtotal / threshold) * 100))}%`;
-			});
+				if (bar) bar.style.width = `${state.progress}%`;
+				const mark = shipHint.querySelector<HTMLElement>('[data-ship-mark]');
+				if (mark) { mark.hidden = state.marker === null; mark.style.left = `${state.marker ?? 0}%`; }
+			}
 			if (checkout) {
 				const label = checkout.querySelector('[data-checkout-label]');
 				if (label) label.textContent = `去買單（${selected.length}）`;
@@ -609,7 +594,7 @@ const itemPrice = (amount: number) => `$${new Intl.NumberFormat('zh-TW').format(
 	@media(max-width:850px){.line{grid-template-columns:24px 58px minmax(0,1fr) auto auto;gap:.65rem}.product-visual{width:58px;height:58px}.actions{grid-column:auto;grid-row:auto;flex-direction:row;align-items:center}.qty-stock{gap:.55rem}}
 	@media(max-width:520px){.title-row{align-items:center;flex-direction:row}.cart-items-panel{padding:.8rem}.line{grid-template-columns:22px 48px minmax(0,1fr) auto;gap:.55rem;padding:.9rem 0}.line-select{min-width:22px;grid-column:1;grid-row:1}.product-visual{width:48px;height:48px;grid-column:2;grid-row:1;border-radius:12px}.product-info{grid-column:3;grid-row:1}.name{font-size:.84rem}.sku{font-size:.72rem}.line-total{grid-column:4;grid-row:1;font-size:.82rem}.actions{grid-column:2/5;grid-row:2;display:flex;flex-direction:row;justify-content:space-between;align-items:center;gap:.45rem}.qty-stock{flex:1;min-width:0;justify-content:flex-start;gap:.45rem}.avail{font-size:.7rem}.qty{gap:.15rem}.qty input{width:42px}.qty-update{width:28px;height:28px}.danger{padding:.35rem;font-size:.74rem}.summary{padding:1rem}.selection-toolbar{padding-bottom:.7rem}}
 	/* Keep cart rows aligned to a shared column header. */
-	.cart-columns,.line{display:grid;grid-template-columns:56px minmax(0,1fr) 82px 148px 88px 56px;align-items:center;gap:.55rem}
+	.cart-columns,.line{display:grid;grid-template-columns:36px minmax(0,1fr) 76px 112px 84px 52px;align-items:center;gap:.55rem}
 	.cart-columns{padding:0 0 .75rem;border-bottom:1px solid #edf0ec;color:#75817a;font-size:.75rem;font-weight:700}
 	.mark-column{display:grid;gap:.45rem;justify-items:start}
 	.mark-column>span{padding-left:.1rem}
@@ -617,8 +602,9 @@ const itemPrice = (amount: number) => `$${new Intl.NumberFormat('zh-TW').format(
 	.cart-columns .column-quantity,.cart-columns .column-total{text-align:right}
 	.edit-toggle{justify-self:end;padding:.4rem .5rem;border:1px solid #e5e9e4;border-radius:8px;background:#fff;color:var(--aq-primary-dark);font:inherit;font-size:.75rem;font-weight:700;cursor:pointer}
 	.selection-status{margin:.55rem 0 .15rem;text-align:right;color:var(--aq-muted);font-size:.76rem}
-	.line{grid-template-columns:56px minmax(0,1fr) 82px 148px 88px 56px;gap:.55rem;padding:.95rem 0}
+	.line{grid-template-columns:36px minmax(0,1fr) 76px 112px 84px 52px;gap:.55rem;padding:.95rem 0}
 	.product-summary{display:flex;align-items:center;gap:.8rem;min-width:0}
+	@media(min-width:601px){.product-summary .product-visual{flex:none;width:60px;height:60px;border-radius:12px}.product-summary .product-info{flex:1;min-width:0}.product-summary .name{font-size:.94rem;line-height:1.4}}
 	.unit-price{color:#68746e;font-size:.84rem;white-space:nowrap}
 	.actions{display:contents}
 	.qty-stock{grid-column:4;justify-content:flex-end;gap:.45rem}
@@ -651,7 +637,7 @@ const itemPrice = (amount: number) => `$${new Intl.NumberFormat('zh-TW').format(
 	.qty-step{width:32px;height:30px;flex:0 0 32px;border:0;border-radius:0;background:#fff;color:var(--aq-primary-dark);font-size:.9rem}
 	.qty-step:hover{background:#edf5f1}
 	.qty input{width:42px;max-width:42px;height:30px;flex:0 0 42px;padding:0;border:0;border-right:1px solid #e5e9e5;border-left:1px solid #e5e9e5;border-radius:0;background:#fff;color:var(--aq-ink);font-size:.88rem;text-align:center}
-	@media(max-width:850px){.cart-columns,.line{grid-template-columns:42px minmax(0,1fr) 68px 132px 76px 50px;gap:.4rem}.cart-items-panel{padding:1rem}.product-summary{gap:.55rem}.product-visual{width:52px;height:52px}.qty-stock{gap:.35rem}.avail{font-size:.68rem}}
+	@media(max-width:850px){.cart-columns,.line{grid-template-columns:32px minmax(0,1fr) 66px 106px 74px 48px;gap:.4rem}.cart-items-panel{padding:1rem}.product-summary{gap:.55rem}.product-visual{width:52px;height:52px}.qty-stock{gap:.35rem}.avail{font-size:.68rem}}
 	@media(max-width:600px){.cart-columns,.line{grid-template-columns:28px minmax(0,1fr) auto;gap:.45rem}.cart-columns{padding-bottom:.6rem}.mark-column{grid-column:1;grid-row:1 / span 2}.mark-column>span{display:none}.cart-columns .column-product{grid-column:2;grid-row:1 / span 2}.cart-columns .column-unit-price,.cart-columns .column-quantity,.cart-columns .column-total{display:none}.edit-toggle{grid-column:3;grid-row:1 / span 2}.line{grid-template-columns:24px 60px minmax(0,1fr) 76px;align-items:start;gap:.25rem .55rem;padding:.55rem 0}.line-select{grid-column:1;grid-row:1;min-width:24px;min-height:60px}.product-summary{display:contents}.product-visual{grid-column:2;grid-row:1 / span 3;width:60px;height:60px;border:1px solid #e6ebe7;border-radius:12px}.product-info{grid-column:3;grid-row:1;align-self:start;min-width:0}.name{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.35}.unit-price{grid-column:3;grid-row:2;padding:0;font-size:.75rem;text-align:left}.unit-price::before{content:attr(data-label) '：';color:var(--aq-muted)}.qty-stock{grid-column:3;grid-row:3;justify-content:flex-start;align-items:center;padding:0;margin-top:.1rem}.qty-stock .avail{font-size:.7rem}.qty{margin-left:0}.line-total{grid-column:4;grid-row:1;align-self:start;padding-top:.1rem;font-size:.8rem;line-height:1.35;text-align:right;white-space:nowrap}.line-total::before{display:block;margin-bottom:.15rem;color:var(--aq-muted);font-size:.68rem;font-weight:500;content:'商品小計'}.edit-actions{grid-column:4;grid-row:3;align-self:center;margin-top:0}.cart-page.is-editing .edit-actions{justify-self:end}}
 	@media(max-width:600px){
 		.cart-page{padding-bottom:1rem}
@@ -750,14 +736,19 @@ const itemPrice = (amount: number) => `$${new Intl.NumberFormat('zh-TW').format(
 	.ship-bar i { display: block; height: 100%; border-radius: inherit; background: var(--aq-primary); transition: width 0.3s ease; }
 	.ship-hint.is-free { background: #eef8f0; color: #1d7a45; }
 	.ship-hint.is-free .ship-bar i { background: #2f9e5b; }
-	.ship-hints { display: grid; gap: 0.4rem; margin: 0.25rem 0 0.9rem; }
-	.ship-hints .ship-hint { margin: 0; }
-	.ship-hint.is-blocked { background: #f4f6f5; color: #7a8a88; }
+	.ship-bar { position: relative; overflow: visible; }
+	.ship-bar i { overflow: hidden; }
+	.ship-mark { position: absolute; top: 50%; width: 2px; height: 10px; margin-left: -1px; transform: translateY(-50%); border-radius: 1px; background: #fff; box-shadow: 0 0 0 1px color-mix(in srgb, var(--aq-primary) 45%, transparent); }
+	.ship-mark[hidden] { display: none; }
+	.ship-hints { display: grid; margin: 0.25rem 0 0.9rem; padding: 0.15rem 0.8rem; border-radius: 12px; background: #f3f8f5; }
+	.ship-hints .ship-hint { margin: 0; padding: 0.5rem 0; border-radius: 0; background: none; }
+	.ship-hints .ship-hint + .ship-hint { border-top: 1px dashed color-mix(in srgb, var(--aq-primary) 18%, transparent); }
+	.ship-hint.is-free { color: #1d7a45; }
+	.ship-hint.is-blocked { color: #7a8a88; }
 	.ship-hint.is-blocked .ship-bar { display: none; }
 	@media (max-width: 600px) {
 		/* 手機底部結帳列：免運提示放在最上方一行 */
-		.summary .ship-hints { grid-column: 1 / -1; grid-row: 1; gap: 0.25rem; margin: 0 0 0.15rem; }
-		.summary .ship-hint { margin: 0; padding: 0.35rem 0.6rem; gap: 0.25rem; border-radius: 9px; }
+		.summary .ship-hint { grid-column: 1 / -1; grid-row: 1; margin: 0 0 0.15rem; padding: 0.4rem 0.65rem; gap: 0.3rem; border-radius: 9px; }
 		.summary .ship-hint p { font-size: 0.74rem; line-height: 1.3; }
 		.summary .ship-bar { height: 4px; }
 		.summary .summary-total { grid-row: 2; }
@@ -808,4 +799,36 @@ const itemPrice = (amount: number) => `$${new Intl.NumberFormat('zh-TW').format(
 		.cart-items-panel .line:first-child { padding-top: 8px; }
 	}
 	.qty.is-saving input{opacity:.6}
+	/* 頁首與結帳頁一致：麵包屑＋標題＋步驟，手機版壓縮 */
+	.head { margin-bottom: 1rem; }
+	.head .crumb { margin: 0 0 .35rem; color: var(--aq-muted); font-size: .9rem; }
+	.head .crumb a { color: inherit; text-decoration: none; }
+	.head h1 { margin: 0; font-size: clamp(1.6rem, 3vw, 2.1rem); line-height: 1.2; letter-spacing: -.02em; }
+	@media (max-width: 600px) {
+		.head { margin-bottom: .5rem; }
+		.head .crumb { display: none; }
+		.head h1 { font-size: 1.35rem; }
+		.head .steps { padding: .3rem 0 0; }
+	}
+
+	/* 購物車／結帳共用頁首（兩頁同一組數值，請一起改） */
+	.head.head { margin-bottom: 1rem; }
+	.head.head .crumb { margin: 0 0 .35rem; color: var(--aq-muted); font-size: .9rem; }
+	.head.head h1 { margin: 0; font-size: 2.1rem; font-weight: 800; line-height: 1.2; letter-spacing: -.03em; }
+	.head.head .steps { padding: .8rem 0 .2rem; }
+	.head.head .step b { font-size: .7rem; }
+	@media (max-width: 600px) {
+		.head.head { margin-bottom: .6rem; }
+		.head.head .crumb { display: none; }
+		.head.head h1 { font-size: 1.5rem; }
+		.head.head .steps { padding: .35rem 0 0; }
+	}
+
+
+
+	/* 手機版不用白色外框：改成白底圓角區塊（左右只留 8px），左右不留框線與內距 */
+	@media (max-width: 600px) {
+		.cart-page .cart-items-panel { margin-inline: calc(50% - 50vw + 8px); padding: .9rem calc(50vw - 50% - 8px); border: 0; border-radius: 16px; background: #fff; box-shadow: none; padding-top: .6rem; padding-bottom: .3rem; }
+	}
+
 </style>
