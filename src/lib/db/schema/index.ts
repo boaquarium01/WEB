@@ -286,6 +286,8 @@ export const shippingMethods = pgTable(
 		freeShippingThreshold: integer('free_shipping_threshold'),
 		isActive: boolean('is_active').notNull().default(true),
 		sortOrder: integer('sort_order').notNull().default(0),
+		/** 綠界超商類型（UNIMARTC2C／FAMIC2C）；null＝宅配等不需選門市 */
+		logisticsSubType: text('logistics_sub_type'),
 		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 		updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 	},
@@ -427,6 +429,8 @@ export const orders = pgTable(
 		/** 使用的折扣碼（快照）；用量以「未取消訂單」計算，取消訂單即自動歸還次數 */
 		discountCodeId: uuid('discount_code_id'),
 		discountCode: text('discount_code'),
+		/** 綠界超商物流單（寄件代碼、狀態）；見 lib/ecpay/logistics.ts OrderLogistics */
+		logistics: jsonb('logistics'),
 		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 		updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 	},

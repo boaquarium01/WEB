@@ -3,23 +3,15 @@
 import SiteLayout from '../layouts/SiteLayout.astro';
 import ShopTerms from '../components/ShopTerms.astro';
 
-import { listShippingMethods } from '../lib/services/shipping';
+import { getShippingSummary, money } from '../lib/services/shipping-summary';
 
 export const prerender = false;
 
-/** 運費與免運門檻跟著後台「運費設定」走（取第一個啟用中的配送方式）；讀不到時用預設值 */
-let SHIPPING_FEE = 99;
-let FREE_SHIPPING: number | null = 1200;
-try {
-	const [method] = await listShippingMethods(true);
-	if (method) {
-		SHIPPING_FEE = method.fee;
-		FREE_SHIPPING = method.freeShippingThreshold;
-	}
-} catch (error) {
-	console.error('[shopping-guide] shipping settings unavailable', error);
-}
-const freeText = FREE_SHIPPING === null ? null : FREE_SHIPPING.toLocaleString('zh-TW');
+/** 運費與免運門檻跟著後台「運費設定」走（宅配、超商各一組）；讀不到時用預設值 */
+const { home, cvs } = await getShippingSummary();
+const SHIPPING_FEE = cvs ? Math.min(home.fee, cvs.fee) : home.fee;
+const lowestFree = [home.free, cvs?.free ?? null].filter((v): v is number => v !== null);
+const freeText = lowestFree.length ? money(Math.min(...lowestFree)) : null;
 const LINE_URL = 'https://line.me/R/ti/p/@407hrczr?oat_content=url&ts=03301229';
 const PHONE = '03-402-8721';
 
@@ -36,13 +28,13 @@ const sections = [
 ];
 ---
 
-<SiteLayout title="購物須知與服務條款｜水博館水族" description={`水博館水族購物須知：本島運費 ${SHIPPING_FEE} 元${freeText ? `、滿 ${freeText} 免運` : ''}，銀行轉帳付款後黑貓宅配出貨，活體到貨保證、退換貨、保固與服務條款。`}>
+<SiteLayout title="購物須知與服務條款｜水博館水族" description={`水博館水族購物須知：超商取貨運費 ${cvs?.fee ?? SHIPPING_FEE} 元起${freeText ? `、滿 ${freeText} 免運` : ''}，銀行轉帳付款後超商或黑貓宅配出貨，活體到貨保證、退換貨、保固與服務條款。`}>
 	<article class="guide">
 		<header class="guide__head">
 			<h1>購物須知與服務條款</h1>
 			<p>下單前請先閱讀以下說明，有任何問題歡迎透過 <a href={LINE_URL} target="_blank" rel="noreferrer">官方 LINE</a> 或電話 <a href={`tel:${PHONE.replace(/-/g, '')}`}>{PHONE}</a> 詢問。</p>
 			<ul class="guide__highlights">
-				<li><strong>${SHIPPING_FEE}</strong><span>本島運費</span></li>
+				<li><strong>${SHIPPING_FEE}</strong><span>運費起</span></li>
 				{freeText && <li><strong>${freeText}</strong><span>滿額免運</span></li>}
 				<li><strong>預估 1–2 天</strong><span>付款後出貨</span></li>
 			</ul>

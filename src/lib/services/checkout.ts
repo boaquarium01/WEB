@@ -1,4 +1,6 @@
 import { randomInt } from 'node:crypto';
+import { hasLiveProducts } from './cvs-shipping';
+import { CVS_LABEL, isCvsSubType, validCellPhone, validReceiverName, type CvsStore, type CvsSubType } from '../ecpay/logistics';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import { availableStock } from '../db/inventory';
@@ -35,6 +37,11 @@ export type ShippingAddressSnapshot = {
 	addressLine: string;
 	shippingMethodId?: string;
 	shippingMethodName?: string;
+	/** 超商取貨：綠界超商類型與門市（有值時 city／district／addressLine 存的是門市資訊，方便各處直接顯示） */
+	cvsSubType?: CvsSubType;
+	cvsStoreId?: string;
+	cvsStoreName?: string;
+	cvsStoreAddress?: string;
 };
 
 export type PlaceOrderInput = {
@@ -44,6 +51,8 @@ export type PlaceOrderInput = {
 	cartItemIds?: string[];
 	/** 顧客輸入的折扣碼；下單時會重新檢查與計算 */
 	discountCode?: string;
+	/** 超商取貨選好的門市（從 cookie 讀，伺服器端再比對配送方式） */
+	cvsStore?: CvsStore | null;
 };
 
 export type PlaceOrderResult = {
@@ -53,7 +62,25 @@ export type PlaceOrderResult = {
 	status: string;
 };
 
-function snapshotAddress(address: Address, method: { id: string; name: string }): ShippingAddressSnapshot {
+function snapshotAddress(address: Address, method: { id: string; name: string }, store?: CvsStore | null): ShippingAddressSnapshot {
+	if (store) {
+		return {
+			addressId: address.id,
+			label: address.label,
+			recipientName: address.recipientName,
+			phone: address.phone,
+			postalCode: '',
+			city: CVS_LABEL[store.subType],
+			district: `${store.storeName}門市`,
+			addressLine: store.address ? `（${store.address}）` : '',
+			shippingMethodId: method.id,
+			shippingMethodName: method.name,
+			cvsSubType: store.subType,
+			cvsStoreId: store.storeId,
+			cvsStoreName: store.storeName,
+			cvsStoreAddress: store.address,
+		};
+	}
 	return {
 		addressId: address.id,
 		label: address.label,
@@ -132,11 +159,17 @@ export async function placeOrderFromCart(
 	const db = getDb();
 
 	return db.transaction(async (tx) => {
-		const [shippingMethod] = await tx.select({ id: shippingMethods.id, name: shippingMethods.name, fee: shippingMethods.fee, freeShippingThreshold: shippingMethods.freeShippingThreshold })
+		const [shippingMethod] = await tx.select({ id: shippingMethods.id, name: shippingMethods.name, fee: shippingMethods.fee, freeShippingThreshold: shippingMethods.freeShippingThreshold, logisticsSubType: shippingMethods.logisticsSubType })
 			.from(shippingMethods)
 			.where(and(eq(shippingMethods.id, shippingMethodId), eq(shippingMethods.isActive, true)))
 			.limit(1);
 		if (!shippingMethod) throw new Error('所選配送方式目前無法使用，請重新選擇');
+		const cvsStore = isCvsSubType(shippingMethod.logisticsSubType) ? input.cvsStore ?? null : null;
+		if (isCvsSubType(shippingMethod.logisticsSubType)) {
+			if (!cvsStore || cvsStore.subType !== shippingMethod.logisticsSubType) throw new Error(`請先選擇 ${CVS_LABEL[shippingMethod.logisticsSubType]} 取貨門市`);
+			if (!validReceiverName(address.recipientName)) throw new Error('超商取貨的收件人姓名需為中文 2–5 字（需與取貨證件相同），請修改收件資料');
+			if (!validCellPhone(address.phone)) throw new Error('超商取貨需要收件人手機（09 開頭 10 碼），請修改收件資料');
+		}
 
 		const [cart] = await tx
 			.select()
@@ -250,6 +283,10 @@ export async function placeOrderFromCart(
 			});
 		}
 
+		if (cvsStore && (await hasLiveProducts(prepared.map((line) => line.productId)))) {
+			throw new Error('活體與水草不寄送超商，請改選宅配');
+		}
+
 		// 折扣碼在交易內重新檢查（鎖住該折扣碼，避免同時下單超過次數上限）；免運門檻看折扣後金額
 		const discountInput = String(input.discountCode ?? '').trim();
 		const quote = discountInput
@@ -263,7 +300,7 @@ export async function placeOrderFromCart(
 		}
 
 		const orderNumber = await generateOrderNumber(tx);
-		const shippingAddress = snapshotAddress(address, shippingMethod);
+		const shippingAddress = snapshotAddress(address, shippingMethod, cvsStore);
 
 		const [order] = await tx
 			.insert(orders)

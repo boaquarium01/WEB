@@ -37,9 +37,9 @@ if (Astro.request.method === 'POST') {
 				const result = await sendCampaign(input, Astro.locals.user?.name ?? Astro.locals.user?.email ?? null);
 				return Astro.redirect(`${pagePath}?tab=history&campaign=${result.id}&sent=${result.sent}&failed=${result.failed}`, 303);
 			}
-		} else if (intent === 'toggle-order' || intent === 'toggle-promo') {
+		} else if (intent === 'toggle-notify') {
 			const on = form.get('value') === '1';
-			await setSubscriberFlags(id, intent === 'toggle-order' ? { wantsOrder: on } : { wantsPromo: on });
+			await setSubscriberFlags(id, { wantsOrder: on, wantsPromo: on });
 			return Astro.redirect(`${pagePath}?tab=subscribers`, 303);
 		} else if (intent === 'delete-sub') {
 			await deleteSubscriber(id);
@@ -59,7 +59,7 @@ if (q.get('removed')) message = '已移除這台裝置的訂閱。';
 if (q.get('deleted')) message = '已刪除這則推播紀錄。';
 
 const [subscribers, campaigns] = await Promise.all([listSubscribers(), listCampaigns()]);
-const promoCount = subscribers.filter((s) => s.wantsPromo).length;
+const promoCount = subscribers.filter((s) => s.wantsPromo && s.wantsOrder).length;
 const openCampaignId = q.get('campaign');
 const openCampaign = campaigns.find((c) => c.id === openCampaignId) ?? null;
 const recipients = openCampaign ? await campaignRecipients(openCampaign.id) : [];
@@ -88,7 +88,7 @@ const tabHref = (t: string) => `${pagePath}?tab=${t}`;
 
 	{tab === 'send' && (
 		<section class="card send-card">
-			<form id="campaign-form" method="post" action={`${pagePath}?tab=send`} data-confirm={`確定發送給 ${promoCount} 台接收優惠通知的裝置？\n送出後無法收回。`}>
+			<form id="campaign-form" method="post" action={`${pagePath}?tab=send`} data-confirm={`確定發送給 ${promoCount} 台開啟通知的裝置？\n送出後無法收回。`}>
 				<input type="hidden" name="intent" value="send" />
 				<div class="send-grid">
 					<div class="fields">
@@ -104,7 +104,7 @@ const tabHref = (t: string) => `${pagePath}?tab=${t}`;
 							<img src="/web-app-manifest-192x192.png" alt="" width="36" height="36" />
 							<div><strong data-preview-title>{draft.title || '本週新進魚隻到貨！'}</strong><p data-preview-body>{draft.body || "每週新增極品特選\"專業，用心，苛求完美\""}</p></div>
 						</div>
-						<p class="reach">會送到 <b>{promoCount}</b> 台接收優惠通知的裝置</p>
+						<p class="reach">會送到 <b>{promoCount}</b> 台開啟通知的裝置</p>
 					</div>
 				</div>
 				<footer>
@@ -176,12 +176,8 @@ const tabHref = (t: string) => `${pagePath}?tab=${t}`;
 						</div>
 						<div class="sub-flags">
 							<form method="post" action={`${pagePath}?tab=subscribers`}>
-								<input type="hidden" name="intent" value="toggle-order" /><input type="hidden" name="id" value={s.id} /><input type="hidden" name="value" value={s.wantsOrder ? '0' : '1'} />
-								<button type="submit" class:list={['flag', { on: s.wantsOrder }]} aria-pressed={s.wantsOrder ? 'true' : 'false'}>訂單通知</button>
-							</form>
-							<form method="post" action={`${pagePath}?tab=subscribers`}>
-								<input type="hidden" name="intent" value="toggle-promo" /><input type="hidden" name="id" value={s.id} /><input type="hidden" name="value" value={s.wantsPromo ? '0' : '1'} />
-								<button type="submit" class:list={['flag', { on: s.wantsPromo }]} aria-pressed={s.wantsPromo ? 'true' : 'false'}>優惠通知</button>
+								<input type="hidden" name="intent" value="toggle-notify" /><input type="hidden" name="id" value={s.id} /><input type="hidden" name="value" value={(s.wantsOrder && s.wantsPromo) ? '0' : '1'} />
+								<button type="submit" class:list={['flag', { on: (s.wantsOrder && s.wantsPromo) }]} aria-pressed={(s.wantsOrder && s.wantsPromo) ? 'true' : 'false'}>{(s.wantsOrder && s.wantsPromo) ? '通知開啟' : '通知關閉'}</button>
 							</form>
 							<form method="post" action={`${pagePath}?tab=subscribers`} data-confirm={`確定移除「${who(s)}」這台裝置的訂閱？\n顧客之後要重新開啟通知才會收到。`} data-confirm-danger>
 								<input type="hidden" name="intent" value="delete-sub" /><input type="hidden" name="id" value={s.id} />

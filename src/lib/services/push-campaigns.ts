@@ -1,8 +1,8 @@
 /**
  * 後台自訂推播：發送、測試、追蹤（顯示／點擊），以及訂閱者管理。
- * 對象是「接收優惠通知」的裝置；每台裝置一筆送達紀錄，背景程式回報顯示與點擊。
+ * 對象是「開啟通知」的裝置；每台裝置一筆送達紀錄，背景程式回報顯示與點擊。
  */
-import { desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import { customers, pushCampaigns, pushDeliveries, pushSubscriptions, user } from '../db/schema';
 import { deliverPush, isPushConfigured, type PushResult } from './push';
@@ -34,12 +34,12 @@ export async function sendTestCampaign(userId: string, input: CampaignInput): Pr
 	return results.filter((r) => r === 'sent').length;
 }
 
-/** 正式發送給所有「接收優惠通知」的裝置，並逐筆記錄 */
+/** 正式發送給所有「開啟通知」的裝置，並逐筆記錄 */
 export async function sendCampaign(input: CampaignInput, createdBy: string | null): Promise<{ id: string; target: number; sent: number; failed: number }> {
 	if (!isPushConfigured()) throw new Error('推播金鑰尚未設定');
 	const db = getDb();
-	const rows = await db.select().from(pushSubscriptions).where(eq(pushSubscriptions.wantsPromo, true));
-	if (!rows.length) throw new Error('目前沒有接收優惠通知的訂閱者');
+	const rows = await db.select().from(pushSubscriptions).where(and(eq(pushSubscriptions.wantsPromo, true), eq(pushSubscriptions.wantsOrder, true)));
+	if (!rows.length) throw new Error('目前沒有開啟通知的訂閱者');
 	const [campaign] = await db.insert(pushCampaigns).values({ ...input, createdBy, targetCount: rows.length }).returning({ id: pushCampaigns.id });
 	const deliveries = await db
 		.insert(pushDeliveries)

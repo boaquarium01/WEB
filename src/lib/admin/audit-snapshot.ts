@@ -80,7 +80,7 @@ export async function takeSnapshot(path: string, f: Fields): Promise<Snapshot | 
 		}
 		if (m[1] === 'categories') {
 			const doc = await client.fetch<Record<string, unknown> | null>(`*[_id == $id][0]{ name, "slug": slug.current, isLive }`, { id });
-			return doc ? { target: String(doc.name ?? ''), values: { 分類名稱: str(doc.name), 網址代號: str(doc.slug), 活體分類: str(Boolean(doc.isLive)) } } : { values: {} };
+			return doc ? { target: String(doc.name ?? ''), values: { 分類名稱: str(doc.name), 網址代號: str(doc.slug), '活體／水草（僅限宅配）': str(Boolean(doc.isLive)) } } : { values: {} };
 		}
 		const doc = await client.fetch<Record<string, unknown> | null>(`*[_id == $id][0]{ title, "slug": slug.current, content, "images": count(promoImages) }`, { id });
 		return doc ? { target: String(doc.title ?? ''), values: { 標題: str(doc.title), 網址代號: str(doc.slug), 內容: str(doc.content), 圖片數: str(doc.images) } } : { values: {} };

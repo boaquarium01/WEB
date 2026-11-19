@@ -26,8 +26,8 @@ export const categoryType = defineType({
     }),
     defineField({
       name: 'isLive',
-      title: '活體分類',
-      description: '開啟後，此分類的商品頁會標示「活體商品：需要人工確認」。',
+      title: '活體／水草（僅限宅配）',
+      description: '開啟後，此分類的商品不能選超商取貨，商品頁也會標示「活體商品：需要人工確認」。',
       type: 'boolean',
       initialValue: false
     }),

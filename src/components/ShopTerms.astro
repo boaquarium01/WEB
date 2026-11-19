@@ -4,7 +4,7 @@
  * 前半是實際做法（運費、出貨、付款、活體、退換貨、保固），後半是法律條款。
  * 運費與免運門檻跟著後台「運費設定」走。
  */
-import { listShippingMethods } from '../lib/services/shipping';
+import { getShippingSummary, money } from '../lib/services/shipping-summary';
 
 interface Props {
 	/** 結帳視窗用：不顯示卡片外框，字小一點 */
@@ -13,18 +13,8 @@ interface Props {
 
 const { compact = false } = Astro.props;
 
-let shippingFee = 99;
-let freeShipping: number | null = 1200;
-try {
-	const [method] = await listShippingMethods(true);
-	if (method) {
-		shippingFee = method.fee;
-		freeShipping = method.freeShippingThreshold;
-	}
-} catch (error) {
-	console.error('[shop-terms] shipping settings unavailable', error);
-}
-const freeText = freeShipping === null ? null : freeShipping.toLocaleString('zh-TW');
+const { home, cvs } = await getShippingSummary();
+const cvsNames = cvs?.names.join('、') ?? '';
 const LINE_URL = 'https://line.me/R/ti/p/@407hrczr?oat_content=url&ts=03301229';
 const PHONE = '03-402-8721';
 ---
@@ -35,8 +25,8 @@ const PHONE = '03-402-8721';
 	<section id="shipping-fee" class="guide__section">
 		<h2><i class="fa-solid fa-truck-fast" aria-hidden="true"></i>運費</h2>
 		<ol>
-			<li>台灣本島黑貓宅配，運費優惠價 <strong>NT$ {shippingFee}</strong>。</li>
-			{freeText && <li>單筆訂單商品金額滿 <strong>NT$ {freeText}</strong> 免運費。</li>}
+			<li><strong>黑貓宅配</strong>（台灣本島）：運費 <strong>NT$ {home.fee}</strong>{home.free !== null && <>，單筆商品金額滿 <strong>NT$ {money(home.free)}</strong> 免運</>}。</li>
+			{cvs && <li><strong>超商取貨</strong>（{cvsNames}）：運費 <strong>NT$ {cvs.fee}</strong>{cvs.free !== null && <>，單筆商品金額滿 <strong>NT$ {money(cvs.free)}</strong> 免運</>}。<strong>活體與水草僅限宅配</strong>，購物車有活體或水草時只能選宅配。</li>}
 			<li>離島（澎湖、金門、馬祖、綠島、蘭嶼等）運費另計，下單後我們會以電話或 LINE 與您確認運費，確認後再付款。</li>
 			<li>魚缸、冷水機、長燈具等大型或易碎商品需單獨包裝，若運費與網站計算不同，會先與您聯繫確認。</li>
 		</ol>
@@ -45,10 +35,12 @@ const PHONE = '03-402-8721';
 	<section id="delivery" class="guide__section">
 		<h2><i class="fa-solid fa-box" aria-hidden="true"></i>出貨與配送</h2>
 		<ol>
-			<li><strong>僅提供付款後宅配出貨</strong>，不提供貨到付款。</li>
+			<li><strong>付款後才出貨</strong>，宅配與超商取貨都不提供貨到付款或取貨付款。</li>
 			<li>款項核對完成後預估 <strong>1–2 個工作天</strong>內出貨，「週日及國定假日」可能不出貨。</li>
 			<li>以黑貓宅急便配送到府，或寄到黑貓營業所「到站自取」（請在訂單備註寫上營業所名稱與地址）。部分地區沒有到站自取服務，可先洽黑貓客服確認。</li>
 			<li>宅配依路線配送，遇節慶、颱風或貨量大時可能延誤，敬請見諒。</li>
+			{cvs && <li><strong>超商取貨（{cvsNames}店到店）</strong>：結帳時選擇取貨門市。商品到店後會以通知提醒您，請於 <strong>7 天內</strong>攜帶身分證件取貨；收件人姓名需與證件相同（中文 2–5 字），並填寫手機號碼。逾期未取將退回本店，重新寄送需再付運費。</li>}
+			{cvs && <li>超商包裹有尺寸與重量限制（最長邊 45 公分、三邊合計 105 公分、重量 5 公斤以內），超過時我們會與您聯繫改為宅配，並補收運費差額。</li>}
 			<li>為保護活體，<strong>活體與水草不寄送超商</strong>，宅配包裹也請勿改送超商；改送造成的損傷恕不補償。</li>
 			<li>商品不接受保留或延後寄出。</li>
 		</ol>

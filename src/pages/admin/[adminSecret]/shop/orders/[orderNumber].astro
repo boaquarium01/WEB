@@ -14,6 +14,9 @@ import {
 import { formatTwd } from '../../../../../lib/services/catalog';
 import { orderThumbUrl } from '../../../../../lib/services/order-item-images';
 import { sendOrderPush } from '../../../../../lib/services/push';
+import { notifyOrderCancelled } from '../../../../../lib/services/order-notify';
+import { createShipmentForOrder } from '../../../../../lib/services/cvs-shipping';
+import { CVS_LABEL, isCvsSubType, logisticsConfig } from '../../../../../lib/ecpay/logistics';
 
 /** 商品明細的單價／小計／運費不顯示「NT」，只有總計用 formatTwd 顯示 NT$（與前台訂單一致） */
 const dollars = (amount: number) => `$${new Intl.NumberFormat('zh-TW').format(amount)}`;
@@ -90,9 +93,14 @@ if (Astro.request.method === 'POST') {
 		} else if (action === 'complete') {
 			await adminCompleteOrder(orderNumber);
 			// 不另顯示提示列：下方「訂單進度」會以高亮的完成狀態呈現
+		} else if (action === 'create_cvs_shipment') {
+			const created = await createShipmentForOrder(orderNumber, Astro.url.origin);
+			message = `已建立寄件單，寄件代碼 ${created.paymentNo}。請到超商機台輸入代碼列印寄件單。`;
 		} else if (action === 'cancel') {
 			await adminCancelOrder(orderNumber, user.id);
-			message = '訂單已取消，預留庫存已釋放。';
+			const notified = await notifyOrderCancelled(orderNumber, { origin: Astro.url.origin });
+			const told = [notified.pushed ? `推播（${notified.pushed} 台裝置）` : '', notified.emailed ? 'Email' : ''].filter(Boolean).join('＋');
+			message = `訂單已取消，預留庫存已釋放。${told ? `已通知顧客：${told}。` : '顧客沒有開啟推播或已驗證的 Email，未通知。'}`;
 		}
 	} catch (e) {
 		error = e instanceof Error ? e.message : '操作失敗';
@@ -105,6 +113,13 @@ if (!order) {
 }
 
 const addr = order.shippingAddress;
+const cvsType = isCvsSubType(addr.cvsSubType) ? addr.cvsSubType : null;
+const shipment = order.logistics;
+const canCreateShipment = Boolean(cvsType && !shipment?.paymentNo && order.paymentStatus === 'PAID' && order.status !== 'CANCELLED' && ['NOT_SHIPPED', 'PREPARING'].includes(order.shippingStatus));
+const logisticsIsTest = logisticsConfig().isTest;
+const kioskSteps = cvsType === 'UNIMARTC2C'
+	? ['到 7-ELEVEN 的 ibon 機台', '點「代碼輸入」', '輸入下方寄件代碼', '列印小白單，連同包裹交給店員']
+	: ['到全家的 FamiPort 機台', '點「寄件」→「寄件代碼」', '輸入下方寄件代碼', '列印單據，連同包裹交給店員'];
 const payment = order.payments[0];
 const submissions = [...(payment?.submissions ?? [])].sort((a, b) => b.submittedAt.getTime() - a.submittedAt.getTime());
 const primarySubmission = (payment?.status === 'PAID' ? submissions.find((submission) => submission.verifiedAt) : null) ?? submissions[0];
@@ -280,6 +295,24 @@ const canCancel = [
 			</div>
 		</section>
 
+		{cvsType && (
+			<section class="panel cvs-panel">
+				<div class="section-heading"><h2>{CVS_LABEL[cvsType]} 寄件</h2>{logisticsIsTest && <span class="cvs-test">測試模式</span>}</div>
+				{shipment?.paymentNo ? (
+					<>
+						<p class="cvs-code-label">寄件代碼</p>
+						<div class="cvs-code"><strong class="mono">{shipment.paymentNo}{shipment.validationNo ?? ''}</strong><button class="copy-address" type="button" data-copy={`${shipment.paymentNo}${shipment.validationNo ?? ''}`}><i class="fa-regular fa-copy" aria-hidden="true"></i>複製</button></div>
+						<ol class="cvs-steps">{kioskSteps.map((step) => <li>{step}</li>)}</ol>
+						{shipment.statusMessage && <p class="cvs-status">物流狀態：{shipment.statusMessage}{shipment.statusAt && <small>（{new Date(shipment.statusAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })}）</small>}</p>}
+					</>
+				) : canCreateShipment ? (
+					<form method="post" data-confirm={`建立 ${CVS_LABEL[cvsType]} 寄件單？\n建立後會取得寄件代碼，到超商機台輸入即可列印。`}><input type="hidden" name="_action" value="create_cvs_shipment" /><button type="submit" class="btn-shipping cvs-create">建立寄件單（取得寄件代碼）</button></form>
+				) : (
+					<p class="cvs-wait">{order.paymentStatus !== 'PAID' ? '確認收款後即可建立寄件單。' : '此訂單目前無法建立寄件單。'}</p>
+				)}
+			</section>
+		)}
+
 		<section class="panel delivery-panel">
 			<div class="section-heading"><h2>收件資訊</h2><button class="copy-address" type="button" data-copy={copyAddress}><i class="fa-regular fa-copy" aria-hidden="true"></i>複製資訊</button></div>
 			<div class="address-details"><strong>{addr.recipientName}</strong><a class="tel-link" href={`tel:${addr.phone.replace(/[^\d+]/g, '')}`}><i class="fa-solid fa-phone" aria-hidden="true"></i>{addr.phone}</a>{addr.shippingMethodName && <span>配送方式：{addr.shippingMethodName}</span>}<span>{addr.postalCode} {addr.city}{addr.district}{addr.addressLine}</span>{order.note && <span class="order-note"><b>備註</b><span>{order.note}</span></span>}</div>
@@ -319,16 +352,17 @@ const canCancel = [
 </AdminLayout>
 
 <script>
-	const copyButton = document.querySelector<HTMLButtonElement>('.copy-address');
-	copyButton?.addEventListener('click', async () => {
-		const originalText = '複製資訊';
-		try {
-			await navigator.clipboard.writeText(copyButton.dataset.copy ?? '');
-			copyButton.innerHTML = '<i class="fa-solid fa-check" aria-hidden="true"></i>已複製';
-			window.setTimeout(() => { copyButton.innerHTML = '<i class="fa-regular fa-copy" aria-hidden="true"></i>' + originalText; }, 1800);
-		} catch {
-			copyButton.textContent = '複製失敗，請手動複製';
-		}
+	document.querySelectorAll<HTMLButtonElement>('.copy-address').forEach((copyButton) => {
+		const originalHtml = copyButton.innerHTML;
+		copyButton.addEventListener('click', async () => {
+			try {
+				await navigator.clipboard.writeText(copyButton.dataset.copy ?? '');
+				copyButton.innerHTML = '<i class="fa-solid fa-check" aria-hidden="true"></i>已複製';
+				window.setTimeout(() => { copyButton.innerHTML = originalHtml; }, 1800);
+			} catch {
+				copyButton.textContent = '複製失敗，請手動複製';
+			}
+		});
 	});
 </script>
 
@@ -561,6 +595,16 @@ const canCancel = [
 	.timeline-dot { width: 10px; height: 10px; margin: 4px 0 0 2px; border-radius: 50%; background: var(--commerce-primary); box-shadow: 0 0 0 3px var(--commerce-primary-soft); }
 	.delivery-panel .section-heading { margin-bottom: 10px; }
 	.copy-address { display: inline-flex; align-items: center; gap: 7px; padding: 8px 11px; border: 1px solid var(--commerce-line); border-radius: 8px; background: #fff; color: var(--commerce-primary-dark); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+	.cvs-panel .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+	.cvs-test { padding: 2px 8px; border-radius: 999px; background: #fff4d6; color: #8a6400; font-size: 12px; font-weight: 700; }
+	.cvs-code-label { margin: 4px 0 4px; color: #6b7c7a; font-size: 13px; }
+	.cvs-code { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 12px; background: #f1f7f5; }
+	.cvs-code strong { font-size: 24px; letter-spacing: .08em; color: #0f4d4a; }
+	.cvs-steps { margin: 10px 0 0; padding-left: 20px; color: #52666a; font-size: 14px; line-height: 1.7; }
+	.cvs-status { margin: 10px 0 0; color: #1f2d2c; font-size: 14px; }
+	.cvs-status small { color: #8a9897; }
+	.cvs-wait { margin: 4px 0 0; color: #6b7c7a; font-size: 14px; }
+	.cvs-create { width: 100%; }
 	.address-details { display: grid; gap: 6px; color: #52666a; font-size: 15px; line-height: 1.5; }
 	.address-details strong { color: var(--commerce-primary-dark); }
 	.item-panel h2 { font-size: 21px; }

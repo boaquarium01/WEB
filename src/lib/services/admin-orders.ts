@@ -17,6 +17,7 @@ import {
 import { listInventory, type InventoryRow } from './inventory';
 import { attachOrderItemImages } from './order-item-images';
 import type { ShippingAddressSnapshot } from './checkout';
+import type { OrderLogistics } from '../ecpay/logistics';
 import {
 	listPaymentSubmissionsForPayments,
 	type PaymentSubmissionView,
@@ -73,6 +74,8 @@ export type AdminOrderDetail = {
 	total: number;
 	note: string | null;
 	shippingAddress: ShippingAddressSnapshot;
+	/** 超商寄件單（綠界） */
+	logistics: OrderLogistics | null;
 	createdAt: Date;
 	items: Array<{
 		id: string;
@@ -568,6 +571,7 @@ export async function getAdminOrder(
 		total: order.total,
 		note: order.note,
 		shippingAddress: order.shippingAddress as ShippingAddressSnapshot,
+		logistics: (order.logistics as OrderLogistics | null) ?? null,
 		createdAt: order.createdAt,
 		items,
 		payments: paymentRows.map((p) => ({
@@ -1036,6 +1040,8 @@ export async function cancelExpiredUnpaidOrders(now = new Date()): Promise<strin
 				onlyStatus: ['PENDING_PAYMENT'],
 			});
 			cancelled.push(row.orderNumber);
+			const { notifyOrderCancelled } = await import('./order-notify');
+			await notifyOrderCancelled(row.orderNumber, { reason: '超過 72 小時未付款，系統自動取消' });
 		} catch (error) {
 			console.error(`[expire-orders] 取消 ${row.orderNumber} 失敗：`, error);
 		}

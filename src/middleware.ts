@@ -23,7 +23,26 @@ function notFound() {
  * Attach session; protect account/cart/checkout.
  * Admin only under `/admin/{ADMIN_PATH_SLUG}/…` (+ optional `/admin` redirect in pages).
  */
+/**
+ * 跨站表單防護（取代 Astro 內建 checkOrigin，見 astro.config.mjs）：規則相同，
+ * 只放行綠界回呼——門市回傳只存 cookie，物流狀態另外驗 CheckMacValue。
+ */
+const CROSS_SITE_FORM_ALLOWED = new Set(['/api/logistics/map-reply', '/api/logistics/status']);
+function isForbiddenCrossSiteForm(request: Request, url: URL): boolean {
+	if (['GET', 'HEAD', 'OPTIONS'].includes(request.method)) return false;
+	if (CROSS_SITE_FORM_ALLOWED.has(url.pathname)) return false;
+	const contentType = (request.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
+	if (contentType && !['application/x-www-form-urlencoded', 'multipart/form-data', 'text/plain'].includes(contentType)) return false;
+	const fetchSite = request.headers.get('sec-fetch-site');
+	if (fetchSite) return fetchSite !== 'same-origin' && fetchSite !== 'none';
+	const origin = request.headers.get('origin');
+	return Boolean(origin) && origin !== url.origin;
+}
+
 export const onRequest = defineMiddleware(async (context, next) => {
+	if (!context.isPrerendered && isForbiddenCrossSiteForm(context.request, context.url)) {
+		return new Response(`Cross-site ${context.request.method} form submissions are forbidden`, { status: 403 });
+	}
 	context.locals.user = null;
 	context.locals.session = null;
 	context.locals.isAdmin = false;

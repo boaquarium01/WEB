@@ -252,3 +252,36 @@ export function orderShippedEmail(order: EmailOrder, orderUrl: string): EmailCon
 	});
 	return { subject: `${a.recipientName}您好，水博館水族訂單已出貨｜${order.orderNumber}`, text, html };
 }
+
+/** 訂單取消通知（後台取消或逾期未付款自動取消） */
+export function orderCancelledEmail(order: EmailOrder, orderUrl: string, reason?: string): EmailContent {
+	const a = order.shippingAddress;
+	const why = reason || '店家已取消此訂單';
+	const text = [
+		`${a.recipientName}您好：`,
+		'',
+		`您的訂單 ${order.orderNumber} 已取消。`,
+		`原因：${why}`,
+		'若您已完成轉帳，我們會主動與您聯繫退款；如有疑問歡迎透過 LINE 或電話聯絡我們。',
+		'',
+		'【訂單明細】',
+		...textItems(order),
+		'',
+		...textTotals(order),
+		'',
+		`查看訂單：${orderUrl}`,
+	].join('\n');
+	const html = emailLayout({
+		preheader: `訂單 ${order.orderNumber} 已取消`,
+		body: [
+			titleWithTag('您的訂單已取消', '已取消', '#f4f6f5', MUTED),
+			p(`${escapeHtml(a.recipientName)}您好，訂單 <strong>${escapeHtml(order.orderNumber)}</strong> 已取消。`, `color:${MUTED};`),
+			infoBox([['取消原因', escapeHtml(why)]]),
+			p('若您已完成轉帳，我們會主動與您聯繫退款；如有疑問歡迎透過 LINE 或電話聯絡我們。', `color:${MUTED};`),
+			button(orderUrl, '查看訂單'),
+			h('訂單明細'),
+			htmlItems(order),
+		].join(''),
+	});
+	return { subject: `${a.recipientName}您好，水博館水族訂單已取消｜${order.orderNumber}`, text, html };
+}

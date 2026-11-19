@@ -38,7 +38,7 @@ function vapidJwk(): JsonWebKey {
 
 export type BrowserSubscription = { endpoint: string; keys: { p256dh: string; auth: string } };
 
-/** 開啟通知＝訂單通知＋優惠通知（後台「通知」頁可個別關閉） */
+/** 開啟通知＝訂單進度＋優惠一起收（後台「通知」頁一個開關同時控制） */
 export async function savePushSubscription(userId: string, subscription: BrowserSubscription, userAgent: string | null): Promise<void> {
 	const db = getDb();
 	await db
@@ -90,7 +90,7 @@ export async function removePushSubscription(userId: string, endpoint: string): 
 export type PushMessage = { title: string; body: string; url: string; tag?: string };
 
 /**
- * 推播給某位會員所有「開啟訂單通知」的裝置。失敗只記 log，不會讓呼叫端（後台操作）失敗；
+ * 推播給某位會員所有「開啟通知」的裝置。失敗只記 log，不會讓呼叫端（後台操作）失敗；
  * 裝置已取消授權（404／410）時自動刪除該筆訂閱。
  */
 export async function sendOrderPush(userId: string, message: PushMessage): Promise<number> {
@@ -100,7 +100,7 @@ export async function sendOrderPush(userId: string, message: PushMessage): Promi
 		const rows = await db
 			.select()
 			.from(pushSubscriptions)
-			.where(and(eq(pushSubscriptions.userId, userId), eq(pushSubscriptions.wantsOrder, true)));
+			.where(and(eq(pushSubscriptions.userId, userId), eq(pushSubscriptions.wantsOrder, true), eq(pushSubscriptions.wantsPromo, true)));
 		if (!rows.length) return 0;
 		const payload = { ...message, icon: '/web-app-manifest-192x192.png', badge: '/favicon-96x96.png' };
 		const privateJWK = vapidJwk();
@@ -123,7 +123,7 @@ export async function sendOrderPush(userId: string, message: PushMessage): Promi
 			}
 		}));
 		if (gone.length) await db.delete(pushSubscriptions).where(inArray(pushSubscriptions.id, gone));
-		if (sent) await db.update(pushSubscriptions).set({ lastSentAt: new Date() }).where(and(eq(pushSubscriptions.userId, userId), eq(pushSubscriptions.wantsOrder, true)));
+		if (sent) await db.update(pushSubscriptions).set({ lastSentAt: new Date() }).where(and(eq(pushSubscriptions.userId, userId), eq(pushSubscriptions.wantsOrder, true), eq(pushSubscriptions.wantsPromo, true)));
 		return sent;
 	} catch (error) {
 		console.error('[push] sendOrderPush 失敗：', error);

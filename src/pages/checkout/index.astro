@@ -11,11 +11,16 @@ import { getBankTransferInfo } from '../../lib/services/payment';
 import { sendAuthEmail } from '../../lib/email/adapter';
 import { orderCreatedEmail } from '../../lib/email/templates';
 import { notifyShopEvent } from '../../lib/services/shop-notify';
+import { pushOrderCreated } from '../../lib/services/order-notify';
 import { isSyntheticProviderEmail } from '../../lib/auth/policies.js';
+import { readCvsStore } from '../../lib/ecpay/cvs-store-cookie';
+import { CVS_LABEL, isCvsSubType } from '../../lib/ecpay/logistics';
+import { hasLiveProducts } from '../../lib/services/cvs-shipping';
 
 export const prerender = false;
 
 const user = Astro.locals.user!;
+const cvsStore = readCvsStore(Astro.cookies);
 
 let error: string | null = null;
 let submittedShippingMethodId = '';
@@ -32,6 +37,7 @@ if (Astro.request.method === 'POST') {
 			addressId: String(form.get('addressId') ?? ''),
 			shippingMethodId: submittedShippingMethodId,
 			note: String(form.get('note') ?? ''),
+			cvsStore,
 			...(selectedCartItemIds ? { cartItemIds: selectedCartItemIds } : {}),
 			...(submittedDiscountCode ? { discountCode: submittedDiscountCode } : {}),
 		});
@@ -52,6 +58,8 @@ if (Astro.request.method === 'POST') {
 					console.error(`Failed to send order confirmation email for order ${result.orderNumber}:`, emailError);
 				}
 			}
+			const placed = await getOrderForUser(user.id, result.orderNumber).catch(() => null);
+			if (placed) await pushOrderCreated(user.id, placed.orderNumber, placed.total).catch((pushError) => console.error('[checkout] push failed', pushError));
 			await notifyShopEvent('SHOP_NEW_ORDER', user.id, result.orderNumber, Astro.url.origin).catch((notifyError) => console.error('[checkout] notify failed', notifyError));
 		};
 		const background = afterOrder();
@@ -94,7 +102,14 @@ if (cart.items.length === 0 && !error) {
 	return Astro.redirect('/cart');
 }
 
-const selectedShippingMethod = shippingMethods.find((method) => method.id === submittedShippingMethodId) ?? shippingMethods[0] ?? null;
+// 活體與水草不寄超商：購物車有的話超商選項停用
+const cvsBlocked = await hasLiveProducts(cart.items.map((item) => item.productId)).catch(() => true);
+const usableMethods = cvsBlocked ? shippingMethods.filter((method) => !isCvsSubType(method.logisticsSubType)) : shippingMethods;
+// 剛從門市地圖回來：自動選回該超商的配送方式
+const pickedMethod = Astro.url.searchParams.get('store') === 'picked' && cvsStore ? usableMethods.find((method) => method.logisticsSubType === cvsStore.subType) : undefined;
+const selectedShippingMethod = usableMethods.find((method) => method.id === submittedShippingMethodId) ?? pickedMethod ?? usableMethods[0] ?? null;
+const mapReturn = (() => { const u = new URL(Astro.url); u.searchParams.delete('store'); return encodeURIComponent(u.pathname + u.search); })();
+const storeFor = (subType: string | null) => (cvsStore && cvsStore.subType === subType ? cvsStore : null);
 const shippingFee = selectedShippingMethod ? getShippingFee(selectedShippingMethod, cart.subtotal) : 0;
 const discount = 0;
 const total = cart.subtotal + shippingFee - discount;
@@ -173,8 +188,28 @@ const dollars = (amount: number) => `$${new Intl.NumberFormat('zh-TW').format(am
 						</ul>
 					)}
 
-					<h2 class="shipping-heading">配送方式</h2>
-					{shippingMethods.length === 0 ? <p class="hint">目前尚未提供配送方式，請聯絡商店。</p> : <ul class="shipping-options">{shippingMethods.map((method) => <li><label class="shipping-option" data-fee={method.fee} data-threshold={method.freeShippingThreshold ?? ''}><input type="radio" name="shippingMethodId" value={method.id} required checked={method.id === selectedShippingMethod?.id} /><span><strong>{method.name}</strong><small>運費 {dollars(method.fee)}{method.freeShippingThreshold !== null ? ` · 滿 ${dollars(method.freeShippingThreshold)} 免運` : ''}</small></span></label></li>)}</ul>}
+					<h2 class="shipping-heading" id="shipping">配送方式</h2>
+					{shippingMethods.length === 0 ? <p class="hint">目前尚未提供配送方式，請聯絡商店。</p> : <ul class="shipping-options">{shippingMethods.map((method) => {
+						const isCvs = isCvsSubType(method.logisticsSubType);
+						const disabled = isCvs && cvsBlocked;
+						const store = isCvs ? storeFor(method.logisticsSubType) : null;
+						const mapHref = isCvs ? `/api/logistics/map?type=${method.logisticsSubType}&return=${mapReturn}` : '';
+						return (
+							<li class:list={['shipping-item', { 'is-cvs': isCvs, 'is-disabled': disabled }]}>
+								<label class="shipping-option" data-fee={method.fee} data-threshold={method.freeShippingThreshold ?? ''} data-cvs-missing={isCvs && !store ? '1' : undefined}><input type="radio" name="shippingMethodId" value={method.id} required disabled={disabled} checked={!disabled && method.id === selectedShippingMethod?.id} /><span><strong>{method.name}</strong><small>{disabled ? '購物車有活體或水草（僅限宅配），無法超商取貨' : <>運費 {dollars(method.fee)}{method.freeShippingThreshold !== null ? ` · 滿 ${dollars(method.freeShippingThreshold)} 免運` : ''}</>}</small></span></label>
+								{isCvs && !disabled && (
+									<div class="cvs-store">
+										{store ? (
+											<p class="cvs-store__picked"><i class="fa-solid fa-store" aria-hidden="true"></i><span><strong>{CVS_LABEL[store.subType]} {store.storeName}門市</strong>{store.address && <small>{store.address}</small>}</span></p>
+										) : (
+											<p class="cvs-store__empty" data-cvs-hint>尚未選擇取貨門市</p>
+										)}
+										<a class="cvs-store__pick" href={mapHref} data-astro-prefetch="false">{store ? '更換門市' : '選擇門市'}<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>
+									</div>
+								)}
+							</li>
+						);
+					})}</ul>}
 					<h2 class="payment-heading">付款方式</h2>
 					<div class="payment-method" aria-label="付款方式：銀行轉帳，目前僅提供此方式">
 						<span class="payment-method-icon" aria-hidden="true"><i class="fa-solid fa-building-columns"></i></span>
@@ -524,6 +559,14 @@ const dollars = (amount: number) => `$${new Intl.NumberFormat('zh-TW').format(am
 		event.preventDefault();
 		if (!confirmButton || confirmButton.classList.contains('is-confirming') || confirmButton.disabled) return;
 		if (!checkoutForm.reportValidity()) return;
+		const chosen = checkoutForm.querySelector<HTMLInputElement>('input[name="shippingMethodId"]:checked')?.closest('.shipping-item');
+		if (chosen?.querySelector('[data-cvs-missing]')) {
+			const hint = chosen.querySelector<HTMLElement>('[data-cvs-hint]');
+			hint?.classList.add('is-error');
+			if (hint) hint.textContent = '請先選擇取貨門市，再送出訂單';
+			chosen.scrollIntoView({ behavior: 'smooth', block: 'center' });
+			return;
+		}
 		confirmButton.classList.add('is-confirming');
 		confirmButton.setAttribute('aria-busy', 'true');
 		const delay = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 240;
@@ -698,6 +741,20 @@ const dollars = (amount: number) => `$${new Intl.NumberFormat('zh-TW').format(am
 	.shipping-option input { accent-color: var(--aq-primary); }
 	.shipping-option span { display: grid; gap: .25rem; }
 	.shipping-option small { color: var(--aq-muted); }
+	.shipping-item.is-cvs { display: grid; gap: 0; }
+	.shipping-item.is-disabled .shipping-option { cursor: not-allowed; opacity: .55; background: #f6f7f6; }
+	.shipping-item.is-cvs:has(input:checked) .shipping-option { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+	.cvs-store { display: none; align-items: center; justify-content: space-between; gap: .75rem; padding: .7rem 1rem; border: 1px solid var(--aq-primary); border-top: 0; border-radius: 0 0 13px 13px; background: #fff; }
+	.shipping-item:has(input:checked) .cvs-store { display: flex; }
+	.cvs-store p { margin: 0; font-size: .92rem; }
+	.cvs-store__picked { display: flex; align-items: flex-start; gap: .55rem; }
+	.cvs-store__picked i { margin-top: .2rem; color: var(--aq-primary); }
+	.cvs-store__picked span { display: grid; gap: .1rem; }
+	.cvs-store__picked small { color: var(--aq-muted); }
+	.cvs-store__empty { color: var(--aq-muted); }
+	.cvs-store__empty.is-error { color: #c0392b; font-weight: 700; }
+	.cvs-store__pick { flex: none; display: inline-flex; align-items: center; gap: .35rem; min-height: 2.25rem; padding: 0 .9rem; border-radius: 999px; background: var(--aq-primary); color: #fff; font-size: .88rem; font-weight: 700; text-decoration: none; }
+	.cvs-store__pick:active { transform: scale(.96); }
 	.payment-heading { margin-top: 1.4rem; }
 	.payment-method { display:flex; align-items:center; gap:.8rem; padding:.9rem 1rem; border:1px solid var(--aq-primary); border-radius:13px; background:#f3f8f5; }
 	.payment-method-icon { display:grid; place-items:center; width:38px; height:38px; flex:0 0 38px; border-radius:11px; background:#e2f0e9; color:var(--aq-primary-dark); }

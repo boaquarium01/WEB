@@ -118,9 +118,11 @@ const twitterCard = ogImage ? 'summary_large_image' : 'summary';
 			import { initFloatingButtons } from '../scripts/floatingButtons';
 			import { resumeAppHandoff } from '../scripts/oauthGuard';
 			import { initCardPressFeedback } from '../scripts/cardPressFeedback';
+			import { initNavProgress } from '../scripts/navProgress';
 
 			initFloatingButtons();
 			initCardPressFeedback();
+			initNavProgress();
 			// 主畫面 App：社群登入在 LINE／Safari 完成後，回到 App 任一頁都會自動領取登入狀態
 			resumeAppHandoff();
 

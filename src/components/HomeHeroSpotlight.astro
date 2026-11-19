@@ -1,4 +1,5 @@
 ---
+import { sanitySrcset } from '../lib/sanity/image';
 export type HeroSpotlightItem = {
   slug: string;
   name: string;
@@ -32,6 +33,8 @@ const n = items.length;
               {p.imageUrl ? (
                 <img
                   src={p.imageUrl}
+                  srcset={sanitySrcset(p.imageUrl)}
+                  sizes="(min-width: 768px) 40vw, 45vw"
                   alt=""
                   width={960}
                   height={640}
@@ -64,6 +67,8 @@ const n = items.length;
               {p.imageUrl ? (
                 <img
                   src={p.imageUrl}
+                  srcset={sanitySrcset(p.imageUrl)}
+                  sizes="(min-width: 768px) 25vw, 50vw"
                   alt=""
                   width={720}
                   height={480}
@@ -95,6 +100,8 @@ const n = items.length;
             {items[0].imageUrl ? (
               <img
                 src={items[0].imageUrl}
+                srcset={sanitySrcset(items[0].imageUrl)}
+                sizes="(min-width: 768px) 40vw, 45vw"
                 alt=""
                 width={960}
                 height={640}
@@ -124,6 +131,8 @@ const n = items.length;
                 {p.imageUrl ? (
                   <img
                     src={p.imageUrl}
+                    srcset={sanitySrcset(p.imageUrl, [160, 240, 320])}
+                    sizes="120px"
                     alt=""
                     width={320}
                     height={240}

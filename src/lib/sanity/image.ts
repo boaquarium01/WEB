@@ -62,3 +62,23 @@ export function buildDefaultSrc(source: SanityImageSource, width = 800): string 
     return null;
   }
 }
+
+/**
+ * Sanity 圖片網址改出多種寬度的 srcset，讓瀏覽器依螢幕大小只下載需要的尺寸
+ * （例如手機上 170px 寬的商品卡不必下載 1200px 的圖）。非 Sanity 網址回傳 undefined。
+ */
+export function sanitySrcset(url: string | null | undefined, widths: readonly number[] = [320, 480, 720, 960]): string | undefined {
+  if (!url || !url.includes('cdn.sanity.io')) return undefined;
+  try {
+    return widths
+      .map((w) => {
+        const u = new URL(url);
+        u.searchParams.set('w', String(w));
+        if (!u.searchParams.has('auto')) u.searchParams.set('auto', 'format');
+        return `${u.toString()} ${w}w`;
+      })
+      .join(', ');
+  } catch {
+    return undefined;
+  }
+}

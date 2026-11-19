@@ -52,7 +52,7 @@ export function describeAction(path: string, method: string, f: Fields): { actio
 	const intent = pick(f, 'intent', '_form', 'action');
 	const order = p.match(/\/shop\/orders\/([^/]+)/)?.[1];
 	if (order) {
-		const map: Record<string, string> = { confirm_payment: '確認收款', mark_shipped: '標記出貨', complete: '完成訂單', cancel: '取消訂單', update_member_note: '修改會員備註', save_address: '修改收件資料' };
+		const map: Record<string, string> = { confirm_payment: '確認收款', mark_shipped: '標記出貨', complete: '完成訂單', cancel: '取消訂單', create_cvs_shipment: '建立超商寄件單', update_member_note: '修改會員備註', save_address: '修改收件資料' };
 		return { action: map[intent] ?? `訂單操作（${intent || method}）`, target: `訂單 ${decodeURIComponent(order)}` };
 	}
 	if (p.startsWith('/shop/discounts')) {
@@ -60,7 +60,7 @@ export function describeAction(path: string, method: string, f: Fields): { actio
 		return { action: map[intent] ?? '折扣碼操作', target: pick(f, 'code') };
 	}
 	if (p.startsWith('/shop/notifications')) {
-		const map: Record<string, string> = { send: '發送推播', test: '測試推播', 'toggle-order': '切換訂閱者訂單通知', 'toggle-promo': '切換訂閱者優惠通知', 'delete-sub': '移除訂閱者', 'delete-campaign': '刪除推播紀錄' };
+		const map: Record<string, string> = { send: '發送推播', test: '測試推播', 'toggle-notify': '切換訂閱者通知', 'delete-sub': '移除訂閱者', 'delete-campaign': '刪除推播紀錄' };
 		return { action: map[intent] ?? '推播操作', target: pick(f, 'title') };
 	}
 	if (p.startsWith('/shop/shipping')) return { action: intent === 'bank' ? '修改匯款帳戶' : '修改運費設定', target: pick(f, 'name', 'bankName') };
