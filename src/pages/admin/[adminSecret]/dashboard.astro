@@ -782,8 +782,21 @@ const shopProductsHref = `${shopAdminHref}/products`;
       if (!state.dirty) return true;
       return askConfirm('有更動尚未儲存，確定要離開嗎？', { okLabel: '離開', danger: true });
     }
+    let toastTimer = 0;
+    function showToast(text, tone = 'ok') {
+      let el = document.getElementById('adminToast');
+      if (!el) { el = document.createElement('div'); el.id = 'adminToast'; el.className = 'admin-toast'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); document.body.appendChild(el); }
+      el.dataset.tone = tone;
+      el.innerHTML = '<i class="fa-solid ' + (tone === 'error' ? 'fa-circle-exclamation' : 'fa-circle-check') + '" aria-hidden="true"></i><span></span>';
+      el.querySelector('span').textContent = text;
+      el.classList.add('is-open');
+      clearTimeout(toastTimer);
+      toastTimer = window.setTimeout(() => el.classList.remove('is-open'), tone === 'error' ? 6000 : 2600);
+    }
     function setStatus(text) {
       const t = String(text ?? '');
+      if (/已儲存|已新增/.test(t)) showToast(t, 'ok');
+      else if (/失敗|保留待重試/.test(t)) showToast(t, 'error');
       titleStatus.textContent = t;
       titleStatusDesktop.textContent = t;
       statusText.textContent = t;
@@ -1516,7 +1529,12 @@ const shopProductsHref = `${shopAdminHref}/products`;
       const sanityProductId = String(state.selectedId ?? '').trim();
       const slug = String(state.selected?.slug ?? '').trim();
       if (!sanityProductId) {
-        commerceStateMessage('請先儲存商品內容，再設定價格與庫存');
+        // 新增中的商品：先填售價、數量，按一次「儲存」就連同商品內容一起建立
+        productCommercePanel.innerHTML = '<div class="new-commerce"><p class="new-commerce__title">銷售資訊</p>'
+          + '<label class="new-commerce__field"><span>售價（NT$）</span><input id="newProductPrice" type="number" inputmode="numeric" min="0" step="1" placeholder="留白＝價格洽詢"></label>'
+          + '<label class="new-commerce__field"><span>商品數量</span><input id="newProductStock" type="number" inputmode="numeric" min="0" step="1" placeholder="留白＝不限量"></label>'
+          + '<p class="new-commerce__hint">按「儲存」會一起建立商品與價格；規格、多件優惠等進階設定可在儲存後調整。</p></div>';
+        productCommercePanel.querySelectorAll('input').forEach((input) => input.addEventListener('input', () => { state.dirty = true; setStatus('新增模式（待儲存）'); }));
         return;
       }
 
@@ -2231,6 +2249,9 @@ const shopProductsHref = `${shopAdminHref}/products`;
             return String(a[titleKey] ?? '').localeCompare(String(b[titleKey] ?? ''), 'zh-Hant');
           });
         }
+        // 這次新增的商品固定在最上面，存完立刻看得到
+        const pinned = state.pinnedIds ?? [];
+        if (pinned.length) items.sort((a, b) => (pinned.includes(kOf(b)) ? 1 : 0) - (pinned.includes(kOf(a)) ? 1 : 0));
       }
       items = items.filter((x) => String(x[titleKey] ?? '').toLowerCase().includes(q));
       let appendBatch = false, totalProducts = items.length;
@@ -2959,9 +2980,9 @@ const shopProductsHref = `${shopAdminHref}/products`;
         root.dataset.categorySortMode = state.categorySortMode ? '1' : '0';
         root.dataset.productSortMode = state.productSortMode ? '1' : '0';
         root.dataset.model = model;
-        if (model === 'product') {
-          await ensureProductCategoryFilter();
-        }
+        // 分類下拉與商品清單同時讀取（原本先等分類讀完才開始讀清單）
+        const categoryReady = model === 'product' ? ensureProductCategoryFilter() : null;
+        categoryReady?.catch(() => {});
         if (isMobileNarrow()) {
           if (mobilePanel !== undefined) setMobilePanel(mobilePanel);
           else if (state.categorySortMode || state.productSortMode) setMobilePanel('list');
@@ -2976,6 +2997,7 @@ const shopProductsHref = `${shopAdminHref}/products`;
           await drawForm();
         }
         await load();
+        if (categoryReady) { await categoryReady; drawList(); }
         if (selectPromotionSlug) {
           const slug = String(selectPromotionSlug).trim();
           const row = state.entries.find((e) => String(e.slug ?? '').trim() === slug);
@@ -3287,7 +3309,7 @@ const shopProductsHref = `${shopAdminHref}/products`;
           const saved = normOne(result); if (!saved || !kOf(saved)) throw new Error('商品已寫入，但回傳資料不完整，請重新載入確認');
           hasCommittedContent = true;
           state.selectedId = kOf(saved); state.selected = { ...state.selected, ...saved };
-          if (creating) state.entries.unshift(saved); else state.entries = state.entries.map((entry) => kOf(entry) === state.selectedId ? { ...entry, ...saved } : entry);
+          if (creating) { state.entries.unshift(saved); state.pinnedIds = [kOf(saved), ...(state.pinnedIds ?? [])]; } else state.entries = state.entries.map((entry) => kOf(entry) === state.selectedId ? { ...entry, ...saved } : entry);
           productBaseSnapshot = { ...productBaseSnapshot, ...basePatch };
           if (specDraft) specDraft.baseline = structuredClone(specValue);
           productSyncPending = productSyncPending || Boolean(needsSync);
@@ -3298,6 +3320,17 @@ const shopProductsHref = `${shopAdminHref}/products`;
           const synced = await commerceApi('/api/admin/product-commerce', { method: 'POST', body: JSON.stringify({ action: 'sync', sanityProductId: state.selectedId, includeCommerce: true }) });
           if (synced.result?.errors?.length || !Array.isArray(synced.rows)) throw new Error(synced.result?.errors?.[0]?.message || '商品規格同步失敗，請重試');
           persistedRows = synced.rows; persistedSettings = synced.settings; productSyncPending = false;
+        }
+        // 新增時先填的售價、數量：同步建立好規格後寫入
+        const newPriceInput = document.getElementById('newProductPrice');
+        const newStockInput = document.getElementById('newProductStock');
+        if (creating && (newPriceInput?.value || newStockInput?.value) && Array.isArray(persistedRows) && persistedRows.length) {
+          const price = newPriceInput?.value === '' ? null : Number(newPriceInput?.value);
+          const stock = newStockInput?.value === '' ? null : Number(newStockInput?.value);
+          if ((price !== null && (!Number.isInteger(price) || price < 0)) || (stock !== null && (!Number.isInteger(stock) || stock < 0))) throw new Error('售價與商品數量需為 0 以上的整數');
+          setStatus('正在儲存價格與庫存…');
+          const initial = await commerceApi('/api/admin/product-commerce', { method: 'POST', body: JSON.stringify({ action: 'save-changes', sanityProductId: state.selectedId, changes: [{ productSkuId: persistedRows[0].productSkuId, ...(price !== null ? { sellingPrice: price } : {}), ...(stock !== null ? { onHand: stock } : {}) }] }) });
+          persistedRows = initial.rows; persistedSettings = initial.settings;
         }
         if (skuChanges.length || Object.keys(settingsPatch).length) {
           setStatus('正在儲存價格、庫存及購買設定…');
@@ -3320,7 +3353,7 @@ const shopProductsHref = `${shopAdminHref}/products`;
           const rows = selectProductEditorSkus(persistedRows, Boolean(state.selected.specificationsEnabled), (state.selected.variants ?? []).map((variant) => String(variant._key ?? '')));
           renderProductCommerceRows(rows, persistedSettings);
         } else productCommerceReady = loadProductCommerce();
-        productCommercePanel.dataset.savePhase = 'saved'; state.dirty = false; drawList(); setStatus('全部變更已儲存');
+        productCommercePanel.dataset.savePhase = 'saved'; state.dirty = false; drawList(); setStatus(creating ? (state.selected.enabled ? '商品已新增並上架' : '商品已新增（目前下架，確認後再開啟上架）') : '全部變更已儲存');
       } catch (error) {
         state.dirty = true;
         productCommercePanel.dataset.savePhase = 'error';
@@ -3503,7 +3536,8 @@ ${describePlan(plan)}`, { okLabel: "套用變更" });
         else x[k] = attrs[k].default ?? '';
       });
       if (state.model === 'product') x.slug = slug5();
-      if (state.model === 'product') x.enabled = true;
+      // 新商品預設「下架」：價格、圖片都填好後再手動上架，避免半成品出現在前台
+      if (state.model === 'product') x.enabled = false;
       fill(x);
       state.dirty = true;
       setStatus('新增模式（待儲存）');
@@ -7267,4 +7301,22 @@ ${describePlan(plan)}`, { okLabel: "套用變更" });
   .thumb .ratio-tag { position: absolute; top: 6px; right: 6px; z-index: 2; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; line-height: 1.5; pointer-events: none; backdrop-filter: blur(4px); }
   .thumb .ratio-tag.is-square { background: rgba(124, 58, 237, .88); color: #fff; }
   .thumb .ratio-tag.is-original { background: rgba(255, 255, 255, .88); color: #334155; box-shadow: 0 0 0 1px rgba(15, 23, 42, .12); }
+
+  .admin-toast { position: fixed; left: 50%; bottom: calc(88px + env(safe-area-inset-bottom, 0px)); z-index: 20000; display: flex; align-items: center; gap: 8px; max-width: min(92vw, 420px); padding: 11px 16px; border-radius: 12px; background: #1f6b52; color: #fff; font-size: 14px; font-weight: 700; box-shadow: 0 12px 30px rgba(20, 40, 35, .25); opacity: 0; transform: translate(-50%, 12px); pointer-events: none; transition: opacity .2s, transform .2s; }
+  .admin-toast[data-tone="error"] { background: #b3362a; }
+  .admin-toast.is-open { opacity: 1; transform: translate(-50%, 0); }
+  @media (min-width: 901px) { .admin-toast { bottom: 28px; } }
+  .new-commerce { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--commerce-line, #e3eae8); border-radius: 14px; background: #fff; }
+  .new-commerce__title { margin: 0; font-size: 15px; font-weight: 800; color: var(--commerce-ink, #1f2d2c); }
+  .new-commerce__field { display: grid; gap: 5px; font-size: 13px; font-weight: 700; color: #52666a; }
+  .new-commerce__field input { min-height: 42px; padding: 0 12px; border: 1px solid #d9e0dd; border-radius: 10px; font: inherit; font-size: 15px; }
+  .new-commerce__hint { margin: 0; color: #8a9897; font-size: 12px; line-height: 1.5; }
+
+  /* 電腦版：編輯欄的操作鈕排成一列，固定在頂端時不會壓住大段內容 */
+  @media (min-width: 901px) {
+    body:has(.commerce-admin) .adminx[data-model] .topbar .actions { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 5px; }
+    body:has(.commerce-admin) .adminx[data-model] .topbar .actions > * { min-width: 0; min-height: 40px; padding: 4px 2px; font-size: 11px; }
+  }
+  /* 按 Tab 或點欄位時，自動捲到工具列下方，不被擋住 */
+  body:has(.commerce-admin) .adminx .formpane :is(input, select, textarea, [contenteditable]) { scroll-margin-top: 150px; }
 </style>

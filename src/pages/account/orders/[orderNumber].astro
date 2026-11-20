@@ -211,7 +211,7 @@ const dollars = (amount: number) => `$${new Intl.NumberFormat('zh-TW').format(am
 	}
 
 	<section class="panel">
-		<h2>收件資訊</h2>
+		<h2>{addr.cvsSubType ? '取貨資訊' : '收件資訊'}</h2>
 		<p>
 			{addr.recipientName} · {addr.phone}
 		</p>

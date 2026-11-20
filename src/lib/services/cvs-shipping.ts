@@ -12,6 +12,7 @@ import {
 	RETURNED_CODES,
 	createCvsShipment,
 	isCvsSubType,
+	fullStoreName,
 	verifyCheckMac,
 	type OrderLogistics,
 } from '../ecpay/logistics';
@@ -39,6 +40,7 @@ export async function createShipmentForOrder(orderNumber: string, origin: string
 		goodsAmount: order.total,
 		goodsName: items[0]?.name ? `${items[0].name}${items.length > 1 ? '等' : ''}` : '水族用品',
 		replyUrl: new URL('/api/logistics/status', origin).toString(),
+		orderedAt: order.createdAt,
 	});
 	await db.update(orders).set({ logistics, updatedAt: new Date() }).where(eq(orders.id, order.id));
 	return logistics;
@@ -63,7 +65,7 @@ export async function recordLogisticsStatus(params: Record<string, string>): Pro
 	const url = `/account/orders/${encodeURIComponent(order.orderNumber)}`;
 	const tag = `order-${order.orderNumber}`;
 	if (ARRIVED_CODES.has(code)) {
-		await sendOrderPush(order.userId, { title: '商品已到門市，請前往取貨 📦', body: `訂單 ${order.orderNumber} 已送達 ${brand} ${store}門市，請於 7 天內攜帶證件取貨。`, url, tag });
+		await sendOrderPush(order.userId, { title: '商品已到門市，請前往取貨 📦', body: `訂單 ${order.orderNumber} 已送達 ${fullStoreName(prev.subType, store)}，請於 7 天內攜帶證件取貨。`, url, tag });
 	} else if (PICKED_UP_CODES.has(code)) {
 		await sendOrderPush(order.userId, { title: '取貨完成，感謝您的訂購 🐟', body: `訂單 ${order.orderNumber} 已完成取貨，祝您養魚順利！`, url, tag });
 	} else if (RETURNED_CODES.has(code)) {

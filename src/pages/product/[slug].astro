@@ -908,13 +908,16 @@ const images = [...new Set([
 			const qty = form.querySelector<HTMLInputElement>('[data-product-quantity]')?.value ?? '1';
 			return (names.length ? names.join(' / ') + ' ' : '') + '×' + qty;
 		};
-		function hideAddedToast() { document.documentElement.classList.remove('floats-tucked'); addedToast.classList.remove('is-open'); clearTimeout(toastTimer); setTimeout(() => { if (!addedToast.classList.contains('is-open')) addedToast.hidden = true; }, 220); }
+		function hideAddedToast() { const root = document.documentElement; root.classList.remove('floats-tucked', 'toast-open'); root.classList.add('floats-cooldown'); setTimeout(() => root.classList.remove('floats-cooldown'), 900); addedToast.classList.remove('is-open'); clearTimeout(toastTimer); setTimeout(() => { if (!addedToast.classList.contains('is-open')) addedToast.hidden = true; }, 220); }
 		const showAddedToast = () => {
 			addedToast.innerHTML = '<span class="cart-added-toast__msg"><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span>已加入購物車<small></small></span></span><span class="cart-added-toast__actions"><button type="button" class="cart-added-toast__ghost" data-toast-close>繼續逛</button><a class="cart-added-toast__primary" href="/cart">去結帳</a></span>';
 			const small = addedToast.querySelector('small'); if (small) small.textContent = selectedLabel();
-			addedToast.hidden = false; document.documentElement.classList.add('floats-tucked'); requestAnimationFrame(() => addedToast.classList.add('is-open'));
+			addedToast.hidden = false; document.documentElement.classList.add('floats-tucked', 'toast-open'); requestAnimationFrame(() => addedToast.classList.add('is-open'));
 			addedToast.querySelector('[data-toast-close]')?.addEventListener('click', hideAddedToast);
-			clearTimeout(toastTimer); toastTimer = setTimeout(hideAddedToast, 5000);
+			// 顯示 8 秒；手指或滑鼠停在提示框上時暫停倒數
+			clearTimeout(toastTimer); toastTimer = setTimeout(hideAddedToast, 8000);
+			addedToast.onpointerenter = () => clearTimeout(toastTimer);
+			addedToast.onpointerleave = () => { clearTimeout(toastTimer); toastTimer = setTimeout(hideAddedToast, 4000); };
 		};
 		document.querySelector('[data-open-spec]')?.addEventListener('click', () => dockCart.click());
 		const showCartAdded = (count?: number) => {

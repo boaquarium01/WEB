@@ -20,6 +20,9 @@ const { rows, base, paginate = false, flush = false } = Astro.props;
 const formatOrderTime = (date: Date) => date.toLocaleString('zh-TW', {
 	timeZone: 'Asia/Taipei', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
 });
+/** 配送方式標籤：宅配／7-ELEVEN／全家 */
+const shipKind = (row: { cvsSubType: string | null }) => (row.cvsSubType === 'UNIMARTC2C' ? 'seven' : row.cvsSubType === 'FAMIC2C' ? 'family' : 'home');
+const shipLabel = (row: { cvsSubType: string | null }) => ({ seven: '7-ELEVEN', family: '全家', home: '宅配' })[shipKind(row)];
 /** 待核對付款或待出貨超過 3 天的訂單標紅提醒；回傳等待天數（未逾期為 0） */
 const OVERDUE_DAYS = 3;
 const overdueDays = (row: { status: string; createdAt: Date }) => {
@@ -64,7 +67,7 @@ const relativeTime = (date: Date) => {
 					) : <small>—</small>}
 				</div>
 				<div class="ol-cell ol-status">
-					<span class={`status-chip status--${row.status.toLowerCase()}`}>{orderStatusLabel(row.status)}</span>
+					<span class="ol-chips"><span class={`status-chip status--${row.status.toLowerCase()}`}>{orderStatusLabel(row.status)}</span><span class:list={['ship-chip', `ship-chip--${shipKind(row)}`]}><i class:list={['fa-solid', shipKind(row) === 'home' ? 'fa-truck' : 'fa-store']} aria-hidden="true"></i>{shipLabel(row)}</span></span>
 					{late > 0 && <span class="overdue-chip"><i class="fa-solid fa-clock" aria-hidden="true"></i>已等 {late} 天</span>}
 					<small class="ol-sub">{paymentStatusLabel(row.paymentStatus)} · {shippingStatusLabel(row.shippingStatus)}</small>
 				</div>
@@ -73,7 +76,9 @@ const relativeTime = (date: Date) => {
 				</div>
 				<div class="ol-cell ol-actions">
 					{row.status === 'PAYMENT_SUBMITTED' && <form method="post" action={href} data-confirm={`確認已收到訂單 ${row.orderNumber} 的款項？`}><input type="hidden" name="_action" value="confirm_payment" /><button class="row-action row-action--payment" type="submit"><i class="fa-solid fa-check" aria-hidden="true"></i>確認付款</button></form>}
-					{['PAID', 'PROCESSING'].includes(row.status) && <form method="post" action={href} data-confirm={`確認訂單 ${row.orderNumber} 已出貨？`}><input type="hidden" name="_action" value="mark_shipped" /><button class="row-action row-action--shipping" type="submit"><i class="fa-solid fa-truck-fast" aria-hidden="true"></i>標記出貨</button></form>}
+					{['PAID', 'PROCESSING'].includes(row.status) && (row.cvsSubType && !row.hasShipmentSlip
+						? <a class="row-action row-action--slip" href={`${href}#cvs-shipment`}><i class="fa-solid fa-barcode" aria-hidden="true"></i>建寄件單</a>
+						: <form method="post" action={href} data-confirm={`確認訂單 ${row.orderNumber} 已出貨？`}><input type="hidden" name="_action" value="mark_shipped" /><button class="row-action row-action--shipping" type="submit"><i class="fa-solid fa-truck-fast" aria-hidden="true"></i>標記出貨</button></form>)}
 					{row.status === 'SHIPPED' && <form method="post" action={href} data-confirm={`確認訂單 ${row.orderNumber} 已完成？`}><input type="hidden" name="_action" value="complete" /><button class="row-action row-action--complete" type="submit"><i class="fa-solid fa-flag-checkered" aria-hidden="true"></i>完成訂單</button></form>}
 					<i class="fa-solid fa-chevron-right ol-chevron" aria-hidden="true"></i>
 				</div>
@@ -85,6 +90,8 @@ const relativeTime = (date: Date) => {
 
 <style is:global>
 	/* ── 訂單列表（電腦：表格式欄位；手機：卡片） ── */
+	/* 依「內容區實際寬度」切換版面（不是視窗寬度）：側欄展開、PWA 視窗拉窄時也不會被切掉 */
+	.commerce-content { container: commerce-content / inline-size; }
 	.ol-list { overflow: hidden; border: 1px solid var(--commerce-line); border-radius: 14px; background: #fff; box-shadow: var(--commerce-shadow); }
 	.ol-list .ol-row { position: relative; display: grid; grid-template-columns: 150px minmax(120px, 1fr) minmax(140px, 1.3fr) 150px 110px 150px; align-items: center; gap: 14px; padding: 13px 18px 13px 20px; border-top: 1px solid #eef2f1; transition: background-color .12s ease; }
 	.ol-list .ol-row::before { position: absolute; top: 0; bottom: 0; left: 0; width: 4px; background: var(--tone, transparent); content: ''; }
@@ -121,6 +128,13 @@ const relativeTime = (date: Date) => {
 	.ol-list .tone--cancel .ol-total strong { text-decoration: line-through; }
 	.ol-list .ol-row.is-overdue { --tone: #d64535; }
 
+	.ol-list .ol-chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+	.ol-list .ship-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 750; white-space: nowrap; }
+	.ol-list .ship-chip i { font-size: 10px; }
+	.ol-list .ship-chip--home { background: #eef2f6; color: #4a5a6e; }
+	.ol-list .ship-chip--seven { background: #fff0e6; color: #b4500e; }
+	.ol-list .ship-chip--family { background: #e8f6ee; color: #1d7a45; }
+	.ol-list .row-action--slip { text-decoration: none; background: #b4500e; border-color: #b4500e; color: #fff; }
 	.ol-list .status-chip { display: inline-block; padding: 4px 10px; border: 1px solid #d8e9e3; border-radius: 999px; background: #edf5f2; color: #4b766f; font-size: 12px; font-weight: 750; white-space: nowrap; }
 	.ol-list .status-chip.status--pending_payment { border-color: #f2d7ab; background: #fff4e5; color: #8a5209; }
 	.ol-list .status-chip.status--payment_submitted { border-color: #f3cfa6; background: #fff1e2; color: #a2551a; }
@@ -140,13 +154,13 @@ const relativeTime = (date: Date) => {
 
 	.ol-list .load-more-orders { display: none; }
 	/* 平板：收掉商品欄 */
-	@media (max-width: 1180px) and (min-width: 701px) {
+	@container commerce-content (max-width: 1000px) and (min-width: 621px) {
 		.ol-list .ol-row { grid-template-columns: 140px minmax(120px, 1fr) 140px 100px 140px; }
 		.ol-list .ol-items, .ol-list .ol-row--head span:nth-child(3) { display: none; }
 	}
 
-	/* 手機：卡片 */
-	@media (max-width: 700px) {
+	/* 手機或窄視窗：卡片 */
+	@container commerce-content (max-width: 620px) {
 		.ol-list { display: grid; gap: 12px; overflow: visible; border: 0; background: transparent; box-shadow: none; }
 		.ol-list .ol-row--head { display: none; }
 		.ol-list .ol-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "order status" "items items" "total actions"; gap: 10px 12px; padding: 14px 14px 12px 16px; overflow: hidden; border: 1px solid var(--commerce-line); border-radius: 14px; background: #fff; box-shadow: 0 6px 20px rgba(28, 67, 70, .05); }

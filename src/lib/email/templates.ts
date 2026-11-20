@@ -121,7 +121,7 @@ export type EmailOrder = {
 	discountCode?: string | null;
 	total: number;
 	items: { productName: string; skuName: string | null; quantity: number; unitPrice: number; subtotal: number }[];
-	shippingAddress: { recipientName: string; phone: string; postalCode: string; city: string; district: string; addressLine: string; shippingMethodName?: string | null };
+	shippingAddress: { recipientName: string; phone: string; postalCode: string; city: string; district: string; addressLine: string; shippingMethodName?: string | null; cvsSubType?: string };
 };
 
 const specOf = (item: EmailOrder['items'][number]) => (item.skuName && item.skuName !== item.productName ? `（${item.skuName}）` : '');
@@ -171,7 +171,7 @@ export function orderCreatedEmail(order: EmailOrder, bank: { bankName: string; a
 		`完成轉帳後，請前往訂單頁回報轉出帳號末五碼：${orderUrl}`,
 		'完成回報後請等候門市核帳，核帳後會更新訂單狀態，無須重複下單。',
 		'',
-		'【收件資訊】',
+		a.cvsSubType ? '【取貨資訊】' : '【收件資訊】',
 		a.recipientName,
 		fullAddress(a),
 		`電話：${a.phone}`,
@@ -203,7 +203,7 @@ export function orderCreatedEmail(order: EmailOrder, bank: { bankName: string; a
 			]),
 			p('完成轉帳後，請到訂單頁回報轉出帳號末五碼，門市核帳後會更新訂單狀態，不用重複下單。', 'margin-top:14px;'),
 			button(orderUrl, '回報轉帳末五碼'),
-			h('收件資訊'),
+			h(a.cvsSubType ? '取貨資訊' : '收件資訊'),
 			p(`${escapeHtml(a.recipientName)}｜${escapeHtml(a.phone)}<br>${escapeHtml(fullAddress(a))}<br><span style="color:${MUTED};">配送方式：${escapeHtml(a.shippingMethodName ?? '依訂單頁面顯示')}</span>`),
 			h('訂單明細'),
 			htmlItems(order),

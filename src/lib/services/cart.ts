@@ -132,9 +132,11 @@ export async function getCartView(userId: string): Promise<CartView> {
 		try { return [id, await fetchSanityProductById(id)] as const; }
 		catch { console.error("[Cart] Product image unavailable", id); return [id, null] as const; }
 	})));
+	// 各項庫存同時查（原本一項一項依序查，品項多時很慢）
+	const stockBySku = new Map(await Promise.all(rows.map(async (row) => [row.productSkuId, row.skuActive && row.productActive && row.productOnline ? await stockForSku(row.productSkuId) : 0] as const)));
 	const items: CartLine[] = [];
 	for (const row of rows) {
-		const available = row.skuActive && row.productActive && row.productOnline ? await stockForSku(row.productSkuId) : 0;
+		const available = stockBySku.get(row.productSkuId) ?? 0;
 		const productTiers = tiersByProduct.get(row.productId) ?? [];
 		const unitPrice = unitPriceForQuantity(row.unitPrice, quantityByProduct.get(row.productId) ?? row.quantity, productTiers);
 		const content = contentById.get(row.sanityProductId);
@@ -189,6 +191,20 @@ export async function addToCart(
 	productSkuId: string,
 	quantity: number,
 ): Promise<CartView> {
+	await upsertCartItem(userId, productSkuId, quantity);
+	return getCartView(userId);
+}
+
+/**
+ * 加入購物車（快速版）：只寫入並回傳這一項的 id 與購物車總件數。
+ * mode 'set'＝數量直接設成 quantity（直接購買用），'add'＝累加。
+ */
+export async function upsertCartItem(
+	userId: string,
+	productSkuId: string,
+	quantity: number,
+	mode: 'add' | 'set' = 'add',
+): Promise<{ cartItemId: string; itemCount: number }> {
 	if (!Number.isInteger(quantity) || quantity < 1) {
 		throw new Error('數量必須為正整數');
 	}
@@ -212,8 +228,7 @@ export async function addToCart(
 	}
 	if (sku.unitPrice <= 0) throw new Error('此規格尚未設定售價，暫時無法加入購物車');
 
-	const available = await stockForSku(productSkuId);
-	const cart = await ensureActiveCart(userId);
+	const [available, cart] = await Promise.all([stockForSku(productSkuId), ensureActiveCart(userId)]);
 
 	const [existing] = await db
 		.select()
@@ -226,7 +241,7 @@ export async function addToCart(
 		)
 		.limit(1);
 
-	const nextQty = (existing?.quantity ?? 0) + quantity;
+	const nextQty = mode === 'set' ? quantity : (existing?.quantity ?? 0) + quantity;
 	if (available >= 0 && nextQty > available) {
 		throw new Error(
 			available <= 0
@@ -235,25 +250,26 @@ export async function addToCart(
 		);
 	}
 
+	let cartItemId = existing?.id ?? '';
 	if (existing) {
 		await db
 			.update(cartItems)
 			.set({ quantity: nextQty })
 			.where(eq(cartItems.id, existing.id));
 	} else {
-		await db.insert(cartItems).values({
+		const [inserted] = await db.insert(cartItems).values({
 			cartId: cart.id,
 			productSkuId,
 			quantity,
-		});
+		}).returning({ id: cartItems.id });
+		cartItemId = inserted?.id ?? '';
 	}
 
-	await db
-		.update(carts)
-		.set({ updatedAt: new Date() })
-		.where(eq(carts.id, cart.id));
-
-	return getCartView(userId);
+	const [, itemCount] = await Promise.all([
+		db.update(carts).set({ updatedAt: new Date() }).where(eq(carts.id, cart.id)),
+		getCartItemCount(userId),
+	]);
+	return { cartItemId, itemCount };
 }
 
 export async function updateCartItemQuantity(

@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { addToCart } from '../../../lib/services/cart';
+import { upsertCartItem } from '../../../lib/services/cart';
 
 export const prerender = false;
 
@@ -20,9 +20,11 @@ export const POST: APIRoute = async (context) => {
 	}
 
 	try {
-		const cart = await addToCart(user.id, productSkuId, quantity);
-		if (wantsJson) return json({ itemCount: cart.itemCount, ...(buyNow ? { redirect: '/checkout' } : {}) });
-		if (buyNow) return context.redirect('/checkout');
+		// 直接購買：數量改成這次選的（不累加），且只結帳這一項；一般加入購物車則累加
+		const { cartItemId, itemCount } = await upsertCartItem(user.id, productSkuId, quantity, buyNow ? 'set' : 'add');
+		const checkoutUrl = cartItemId ? `/checkout?item=${encodeURIComponent(cartItemId)}` : '/checkout';
+		if (wantsJson) return json({ itemCount, ...(buyNow ? { redirect: checkoutUrl } : {}) });
+		if (buyNow) return context.redirect(checkoutUrl);
 		const sep = returnTo.includes('?') ? '&' : '?';
 		return context.redirect(`${returnTo}${sep}added=1`);
 	} catch (error) {

@@ -55,6 +55,11 @@ export type AdminOrderListItem = {
 	customerEmail: string | null;
 	customerName: string | null;
 	createdAt: Date;
+	/** 配送方式名稱與超商類型（宅配為 null） */
+	shippingMethodName: string | null;
+	cvsSubType: string | null;
+	/** 超商訂單是否已建立寄件單 */
+	hasShipmentSlip: boolean;
 };
 
 export type AdminOrderDetail = {
@@ -412,6 +417,9 @@ export async function listAdminOrders(options?: {
 			customerEmail: user.email,
 			customerName: user.name,
 			itemCount: sql<number>`coalesce(sum(${orderItems.quantity}), 0)`,
+			shippingMethodName: sql<string | null>`${orders.shippingAddress}->>'shippingMethodName'`,
+			cvsSubType: sql<string | null>`${orders.shippingAddress}->>'cvsSubType'`,
+			hasShipmentSlip: sql<boolean>`coalesce(${orders.logistics}->>'paymentNo', '') <> ''`,
 		})
 		.from(orders)
 		.leftJoin(user, eq(orders.userId, user.id))
@@ -467,6 +475,9 @@ export async function listAdminOrders(options?: {
 			customerEmail: row.customerEmail,
 			customerName: row.customerName,
 			createdAt: row.createdAt,
+			shippingMethodName: row.shippingMethodName ?? null,
+			cvsSubType: row.cvsSubType ?? null,
+			hasShipmentSlip: Boolean(row.hasShipmentSlip),
 		};
 	});
 }

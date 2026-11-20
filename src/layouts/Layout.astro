@@ -4,6 +4,7 @@ import ConfirmSheet from '../components/ConfirmSheet.astro';
 import AnnouncementBar from '../components/AnnouncementBar.astro';
 import { SITE_TITLE as defaultTitle, SITE_DESCRIPTION as defaultDescription } from '../config/site';
 import { getCartItemCount } from '../lib/services/cart';
+import { getAdminBasePath } from '../lib/admin/path';
 
 const {
   title = defaultTitle,
@@ -15,6 +16,7 @@ const {
 
 const pageUrl = Astro.url.href;
 const isAdminRoute = Astro.url.pathname.startsWith('/admin/');
+const adminBase = isAdminRoute ? getAdminBasePath() : '';
 const currentPath = Astro.url.pathname.replace(/\/+$/, '') || '/';
 /** 已在購物流程或登入流程中，不再顯示浮動購物車鈕 */
 const hideCartFloat = [
@@ -58,9 +60,12 @@ const twitterCard = ogImage ? 'summary_large_image' : 'summary';
 		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 		<link rel="icon" type="image/png" href="/favicon-96x96.png" sizes="96x96" />
 		<link rel="shortcut icon" href="/favicon.ico" />
-		<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-		<meta name="apple-mobile-web-app-title" content="水博館水族" />
-		<link rel="manifest" href="/site.webmanifest" />
+		<link rel="apple-touch-icon" sizes="180x180" href={isAdminRoute ? "/admin-icon-180.png" : "/apple-touch-icon.png"} />
+		{/* 加入主畫面的名稱：前台「水博館水族」、後台「水博館後台」 */}
+		<meta name="apple-mobile-web-app-title" content={isAdminRoute ? '水博館後台' : '水博館水族'} />
+		{isAdminRoute && adminBase
+			? <link rel="manifest" href={`${adminBase}/manifest.webmanifest`} crossorigin="use-credentials" />
+			: <link rel="manifest" href="/site.webmanifest" />}
 		<meta name="generator" content={Astro.generator} />
 		<meta name="description" content={description} />
 		{keywordsContent ? <meta name="keywords" content={keywordsContent} /> : null}
@@ -244,4 +249,9 @@ const twitterCard = ogImage ? 'summary_large_image' : 'summary';
 		html.floats-tucked .line-float,
 		html.floats-tucked .cart-float{transform:translateX(calc(100% + 24px));opacity:0;pointer-events:none}
 	}
+	/* 「已加入購物車」提示框開著時，LINE 與購物車浮動鈕一律收起；關掉後短暫不可點，避免誤觸到剛出現的按鈕 */
+	html.toast-open .line-float,
+	html.toast-open .cart-float{transform:translateX(calc(100% + 24px));opacity:0;pointer-events:none}
+	html.floats-cooldown .line-float,
+	html.floats-cooldown .cart-float{pointer-events:none}
 </style>

@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
 import { hasLiveProducts } from './cvs-shipping';
-import { CVS_LABEL, isCvsSubType, validCellPhone, validReceiverName, type CvsStore, type CvsSubType } from '../ecpay/logistics';
+import { CVS_LABEL, MAX_CVS_GOODS_AMOUNT, isCvsSubType, fullStoreName, validCellPhone, validReceiverName, type CvsStore, type CvsSubType } from '../ecpay/logistics';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import { availableStock } from '../db/inventory';
@@ -21,7 +21,7 @@ import {
 } from '../db/schema';
 import { ensureCustomerForUser } from './customer';
 import { getAddressForUser, type Address } from './address';
-import { getCartView } from './cart';
+import { getCartItemCount } from './cart';
 import { getShippingFee } from './shipping';
 import { quoteDiscount } from './discounts';
 import { unitPriceForQuantity, type QuantityPriceTier } from './quantity-pricing';
@@ -53,6 +53,8 @@ export type PlaceOrderInput = {
 	discountCode?: string;
 	/** 超商取貨選好的門市（從 cookie 讀，伺服器端再比對配送方式） */
 	cvsStore?: CvsStore | null;
+	/** 各超商記住的門市；依所選配送方式取對應那間（優先於 cvsStore） */
+	cvsStores?: Partial<Record<CvsSubType, CvsStore>>;
 	/** 超商取貨的收件人（不需要地址，只要姓名與手機） */
 	receiverName?: string;
 	receiverPhone?: string;
@@ -72,8 +74,8 @@ function snapshotCvs(receiver: { name: string; phone: string }, method: { id: st
 			recipientName: receiver.name,
 			phone: receiver.phone,
 			postalCode: '',
-			city: CVS_LABEL[store.subType],
-			district: `${store.storeName}門市`,
+			city: '',
+			district: fullStoreName(store.subType, store.storeName),
 			addressLine: store.address ? `（${store.address}）` : '',
 			shippingMethodId: method.id,
 			shippingMethodName: method.name,
@@ -151,9 +153,8 @@ export async function placeOrderFromCart(
 	if (addressId && !address) throw new Error('找不到收件地址');
 	const receiver = { name: String(input.receiverName ?? '').trim(), phone: String(input.receiverPhone ?? '').replace(/[^\d]/g, '') };
 
-	const customer = await ensureCustomerForUser(userId);
-	const cartPreview = await getCartView(userId);
-	if (cartPreview.items.length === 0) {
+	const [customer, cartCount] = await Promise.all([ensureCustomerForUser(userId), getCartItemCount(userId)]);
+	if (cartCount === 0) {
 		throw new Error('購物車是空的');
 	}
 
@@ -165,7 +166,9 @@ export async function placeOrderFromCart(
 			.where(and(eq(shippingMethods.id, shippingMethodId), eq(shippingMethods.isActive, true)))
 			.limit(1);
 		if (!shippingMethod) throw new Error('所選配送方式目前無法使用，請重新選擇');
-		const cvsStore = isCvsSubType(shippingMethod.logisticsSubType) ? input.cvsStore ?? null : null;
+		const cvsStore = isCvsSubType(shippingMethod.logisticsSubType)
+			? input.cvsStores?.[shippingMethod.logisticsSubType] ?? input.cvsStore ?? null
+			: null;
 		if (isCvsSubType(shippingMethod.logisticsSubType)) {
 			if (!cvsStore || cvsStore.subType !== shippingMethod.logisticsSubType) throw new Error(`請先選擇 ${CVS_LABEL[shippingMethod.logisticsSubType]} 取貨門市`);
 			if (!validReceiverName(receiver.name)) throw new Error('取貨人姓名需為中文 2–5 字（需與取貨證件相同）');
@@ -300,6 +303,9 @@ export async function placeOrderFromCart(
 		const total = subtotal + shippingFee - discount;
 		if (total < 0) {
 			throw new Error('訂單金額無效');
+		}
+		if (cvsStore && total > MAX_CVS_GOODS_AMOUNT) {
+			throw new Error(`超商取貨金額上限 NT$ ${MAX_CVS_GOODS_AMOUNT.toLocaleString('zh-TW')}，請改選宅配`);
 		}
 
 		const orderNumber = await generateOrderNumber(tx);

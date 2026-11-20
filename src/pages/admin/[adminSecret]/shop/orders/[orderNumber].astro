@@ -63,6 +63,10 @@ if (Astro.request.method === 'POST') {
 				if (pushed) message += `已推播通知顧客（${pushed} 台裝置）。`;
 			}
 		} else if (action === 'mark_shipped') {
+			const beforeShip = await getAdminOrder(orderNumber);
+			if (beforeShip?.shippingAddress.cvsSubType && !beforeShip.logistics?.paymentNo) {
+				throw new Error('超商訂單請先建立寄件單（取得寄件代碼），再標記出貨');
+			}
 			await adminMarkShipped(orderNumber, user.id);
 			const shippedOrder = await getAdminOrder(orderNumber);
 			if (!shippedOrder) throw new Error('找不到出貨訂單');
@@ -191,13 +195,19 @@ const nextStepTitles: Record<string, string> = {
 	COMPLETED: '訂單已完成',
 	CANCELLED: '訂單已取消',
 };
-const nextStepTitle = nextStepTitles[order.status] ?? orderStatusLabel(order.status);
+const nextStepTitle = cvsType && !shipment?.paymentNo && ['PAID', 'PROCESSING'].includes(order.status)
+	? '建立寄件單，再到超商寄件'
+	: cvsType && ['PAID', 'PROCESSING'].includes(order.status)
+		? '到超商寄件後標記出貨'
+		: nextStepTitles[order.status] ?? orderStatusLabel(order.status);
 const nextTone = order.status === 'PAYMENT_SUBMITTED' ? 'action' : ['PAID', 'PROCESSING'].includes(order.status) ? 'ship' : order.status === 'CANCELLED' ? 'muted' : order.status === 'COMPLETED' ? 'done' : 'wait';
 const cancellationEvent = order.statusHistory.find((event) => event.status === 'CANCELLED');
 
 const canConfirm =
 	order.status === 'PENDING_PAYMENT' || order.status === 'PAYMENT_SUBMITTED';
-const canShip = order.status === 'PROCESSING' || order.status === 'PAID';
+const needsSlip = Boolean(cvsType && !shipment?.paymentNo && ['PAID', 'PROCESSING'].includes(order.status));
+const canShip = (order.status === 'PROCESSING' || order.status === 'PAID') && !needsSlip;
+const isPaid = order.paymentStatus === 'PAID';
 const canComplete = order.status === 'SHIPPED';
 const canCancel = [
 	'PENDING_PAYMENT',
@@ -282,13 +292,14 @@ const canCancel = [
 				<strong>{nextStepTitle}</strong>
 			</div>
 			<dl class="next-facts">
-				<div><dt>應付金額</dt><dd class="next-facts__amount">{formatTwd(order.total)}</dd></div>
+				<div><dt>{isPaid ? '已付金額' : '應付金額'}</dt><dd class="next-facts__amount">{formatTwd(order.total)}</dd></div>
 				{submissions[0] && <div><dt>轉帳末五碼</dt><dd class="mono next-facts__code">{submissions[0].bankLastFive}</dd></div>}
 			</dl>
-			<div class:list={['actions-bar', { 'has-actions': canConfirm || canShip || canComplete || canCancel }]}>
+			<div class:list={['actions-bar', { 'has-actions': canConfirm || canShip || needsSlip || canComplete || canCancel }]}>
 				{canConfirm && submissions[0] && <p class="actions-bar__info">末五碼 <strong class="mono">{submissions[0].bankLastFive}</strong>・應付 <strong>{formatTwd(order.total)}</strong></p>}
 				{canConfirm && <form method="post" data-confirm={`確認已收到 ${formatTwd(order.total)} 的款項？${submissions[0] ? `\n末五碼：${submissions[0].bankLastFive}` : ''}\n確認後訂單會進入備貨中。`}><input type="hidden" name="_action" value="confirm_payment" />{submissions[0] && <input type="hidden" name="submissionId" value={submissions[0].id} />}<button type="submit" class="btn-payment">確認付款</button></form>}
-				{canShip && <form method="post" data-confirm={`確認訂單 ${order.orderNumber} 已出貨？\n確認後會扣除庫存，並寄出貨通知信給顧客。`}><input type="hidden" name="_action" value="mark_shipped" /><button type="submit" class="btn-shipping">標記出貨</button></form>}
+				{needsSlip && <form method="post" data-confirm={`建立 ${CVS_LABEL[cvsType!]} 寄件單？\n建立後會取得寄件代碼，到超商機台輸入即可列印。`}><input type="hidden" name="_action" value="create_cvs_shipment" /><button type="submit" class="btn-shipping"><i class="fa-solid fa-barcode" aria-hidden="true"></i> 建立寄件單（取得寄件代碼）</button></form>}
+				{canShip && <form method="post" data-confirm={`確認訂單 ${order.orderNumber} 已${cvsType ? '在超商寄件' : '出貨'}？\n確認後會扣除庫存，並寄出貨通知信給顧客。`}><input type="hidden" name="_action" value="mark_shipped" /><button type="submit" class="btn-shipping">標記出貨</button></form>}
 				{canComplete && <form method="post" data-confirm={`確認訂單 ${order.orderNumber} 已送達並完成？`}><input type="hidden" name="_action" value="complete" /><button type="submit" class="btn-complete">完成訂單</button></form>}
 				{canCancel && <form method="post" data-confirm={`確定取消訂單 ${order.orderNumber}？
 	取消後會釋放預留庫存。`} data-confirm-danger><input type="hidden" name="_action" value="cancel" /><button type="submit" class="btn-danger">取消訂單</button></form>}
@@ -296,7 +307,7 @@ const canCancel = [
 		</section>
 
 		{cvsType && (
-			<section class="panel cvs-panel">
+			<section class="panel cvs-panel" id="cvs-shipment">
 				<div class="section-heading"><h2>{CVS_LABEL[cvsType]} 寄件</h2>{logisticsIsTest && <span class="cvs-test">測試模式</span>}</div>
 				{shipment?.paymentNo ? (
 					<>
@@ -306,7 +317,7 @@ const canCancel = [
 						{shipment.statusMessage && <p class="cvs-status">物流狀態：{shipment.statusMessage}{shipment.statusAt && <small>（{new Date(shipment.statusAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })}）</small>}</p>}
 					</>
 				) : canCreateShipment ? (
-					<form method="post" data-confirm={`建立 ${CVS_LABEL[cvsType]} 寄件單？\n建立後會取得寄件代碼，到超商機台輸入即可列印。`}><input type="hidden" name="_action" value="create_cvs_shipment" /><button type="submit" class="btn-shipping cvs-create">建立寄件單（取得寄件代碼）</button></form>
+					<p class="cvs-wait">尚未建立寄件單，請按上方「建立寄件單」取得寄件代碼。</p>
 				) : (
 					<p class="cvs-wait">{order.paymentStatus !== 'PAID' ? '確認收款後即可建立寄件單。' : '此訂單目前無法建立寄件單。'}</p>
 				)}
@@ -314,7 +325,7 @@ const canCancel = [
 		)}
 
 		<section class="panel delivery-panel">
-			<div class="section-heading"><h2>收件資訊</h2><button class="copy-address" type="button" data-copy={copyAddress}><i class="fa-regular fa-copy" aria-hidden="true"></i>複製資訊</button></div>
+			<div class="section-heading"><h2>{addr.cvsSubType ? '取貨資訊' : '收件資訊'}</h2><button class="copy-address" type="button" data-copy={copyAddress}><i class="fa-regular fa-copy" aria-hidden="true"></i>複製資訊</button></div>
 			<div class="address-details"><strong>{addr.recipientName}</strong><a class="tel-link" href={`tel:${addr.phone.replace(/[^\d+]/g, '')}`}><i class="fa-solid fa-phone" aria-hidden="true"></i>{addr.phone}</a>{addr.shippingMethodName && <span>配送方式：{addr.shippingMethodName}</span>}<span>{addr.postalCode} {addr.city}{addr.district}{addr.addressLine}</span>{order.note && <span class="order-note"><b>備註</b><span>{order.note}</span></span>}</div>
 		</section>
 
