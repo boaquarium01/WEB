@@ -27,8 +27,8 @@
     "db:seed:test-user": "node scripts/seed-test-user.mjs",
     "push:test": "tsx scripts/send-test-push.ts",
     "deploy": "astro build && wrangler deploy",
-    "build:prod": "astro build --mode prod",
-    "deploy:prod": "astro build --mode prod && wrangler deploy"
+    "build:prod": "node scripts/build-prod.mjs",
+    "deploy:prod": "npm run build:prod && wrangler deploy"
   },
   "dependencies": {
     "@astrojs/cloudflare": "^14.4.6",
