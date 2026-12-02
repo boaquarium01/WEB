@@ -26,7 +26,9 @@
     "sanity:migrate-from-v1": "node scripts/migrate-sanity-from-v1.mjs",
     "db:seed:test-user": "node scripts/seed-test-user.mjs",
     "push:test": "tsx scripts/send-test-push.ts",
-    "deploy": "astro build && wrangler deploy"
+    "deploy": "astro build && wrangler deploy",
+    "build:prod": "astro build --mode prod",
+    "deploy:prod": "astro build --mode prod && wrangler deploy"
   },
   "dependencies": {
     "@astrojs/cloudflare": "^14.4.6",

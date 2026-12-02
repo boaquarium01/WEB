@@ -67,7 +67,9 @@ function createAuth() {
 				google: {
 					clientId: env.GOOGLE_CLIENT_ID,
 					clientSecret: env.GOOGLE_CLIENT_SECRET,
-					requireEmailVerification: true,
+					// 不設 requireEmailVerification：它檢查的是「會員」的 email 是否驗證，
+					// 先用 LINE 註冊再綁 Google 的會員，email 是 LINE 的佔位地址（未驗證），會永遠無法用 Google 登入。
+					// Google 帳號本身已由 Google 驗證；且已關閉依 email 自動合併帳號，不會有冒用風險。
 				},
 			} : {}),
 		},

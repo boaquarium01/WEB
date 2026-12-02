@@ -1,6 +1,6 @@
 import { defineMiddleware } from 'astro:middleware';
 import { getAdminPathSlug } from './lib/admin/path';
-import { getAdminRole } from './lib/services/admin-users';
+import { getAdminRoleForUser } from './lib/services/admin-users';
 import { getAuth } from './lib/auth';
 import { getCustomerByUserId } from './lib/services/customer';
 import { ALL_PERMISSIONS, getPartnerPermissions, permissionForPath, permissionLabel } from './lib/admin/permissions';
@@ -57,7 +57,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
 		if (session) {
 			context.locals.user = session.user;
 			context.locals.session = session.session;
-			context.locals.adminRole = await getAdminRole(session.user.email);
+			context.locals.adminRole = await getAdminRoleForUser(session.user);
 			context.locals.isAdmin = context.locals.adminRole !== null;
 			if (context.locals.adminRole === 'owner') context.locals.adminPermissions = new Set(ALL_PERMISSIONS);
 			else if (context.locals.adminRole === 'staff') context.locals.adminPermissions = await getPartnerPermissions();

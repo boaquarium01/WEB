@@ -2,9 +2,9 @@
  * 後台管理員：ADMIN_EMAILS 裡的帳號是「總管理員」（不能在後台移除），
  * 其他管理員存在 admin_users 資料表，由總管理員在「管理員設定」新增或移除。
  */
-import { asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { getDb } from '../db/client';
-import { adminUsers, user } from '../db/schema';
+import { account, adminUsers, user } from '../db/schema';
 import { getAdminEmails } from '../auth/admin';
 
 export type AdminRole = 'owner' | 'staff';
@@ -44,6 +44,28 @@ export async function getAdminRole(email: string | null | undefined): Promise<Ad
 	const target = normalize(email);
 	if (getAdminEmails().includes(target)) return 'owner';
 	return (await staffEmails()).has(target) ? 'staff' : null;
+}
+
+/**
+ * 會員的管理員身分：先看會員 email；若是 LINE 的佔位 email（先用 LINE 註冊、之後才綁 Google），
+ * 改看已綁定 Google 帳號的 email（必須是 Google 驗證過的）。
+ */
+export async function getAdminRoleForUser(member: { id: string; email: string | null | undefined }): Promise<AdminRole | null> {
+	const direct = await getAdminRole(member.email);
+	if (direct || !String(member.email ?? '').endsWith('.invalid')) return direct;
+	try {
+		const rows = await getDb()
+			.select({ idToken: account.idToken })
+			.from(account)
+			.where(and(eq(account.userId, member.id), eq(account.providerId, 'google')))
+			.limit(1);
+		const token = rows[0]?.idToken;
+		if (!token) return null;
+		const payload = JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8')) as { email?: string; email_verified?: boolean };
+		return payload.email && payload.email_verified ? getAdminRole(payload.email) : null;
+	} catch {
+		return null;
+	}
 }
 
 export async function listAdmins(): Promise<AdminListItem[]> {

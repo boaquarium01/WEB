@@ -1,0 +1,17 @@
+// 正式版（boaquarium.com）Worker 設定。V2 測試站用 wrangler.jsonc，兩者互不影響。
+// 部署：npm run deploy:prod
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"name": "boaquarium-web",
+	"main": "./src/worker.ts",
+	"compatibility_date": "2026-10-01",
+	"compatibility_flags": ["nodejs_compat"],
+	"assets": { "directory": "./dist/client", "binding": "ASSETS" },
+	"routes": [{ "pattern": "boaquarium.com", "custom_domain": true }],
+	"workers_dev": false,
+	"preview_urls": false,
+	"observability": { "enabled": true },
+	"hyperdrive": [{ "binding": "HYPERDRIVE", "id": "d8f92a428c9c4220a36786ee097f9325" }],
+	// 每天台灣時間 03:00 取消逾期未付款訂單
+	"triggers": { "crons": ["0 19 * * *"] }
+}
