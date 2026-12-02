@@ -3,7 +3,7 @@ import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { emailOTP } from 'better-auth/plugins/email-otp';
 import { genericOAuth, line } from 'better-auth/plugins/generic-oauth';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { getServerEnv } from '../env';
@@ -185,6 +185,28 @@ function createAuth() {
 				: ['http://localhost:4321', 'http://127.0.0.1:4321']),
 		],
 		databaseHooks: {
+			account: {
+				create: {
+					// 先用 LINE 註冊（email 是佔位地址）、之後綁 Google 的會員：改用 Google 驗證過的 email，
+					// 這樣後台管理員名單、操作紀錄、訂單通知信都會是真正的 email。
+					after: async (created) => {
+						if (created.providerId !== 'google' || !created.idToken) return;
+						try {
+							const payload = JSON.parse(Buffer.from(String(created.idToken).split('.')[1] ?? '', 'base64url').toString('utf8')) as { email?: string; email_verified?: boolean };
+							const googleEmail = payload.email?.trim().toLowerCase();
+							if (!googleEmail || !payload.email_verified) return;
+							const [member] = await db.select({ email: schema.user.email }).from(schema.user).where(eq(schema.user.id, created.userId)).limit(1);
+							if (!member || !isSyntheticProviderEmail(member.email)) return;
+							const [taken] = await db.select({ id: schema.user.id }).from(schema.user).where(eq(schema.user.email, googleEmail)).limit(1);
+							if (taken) return; // 這個 Gmail 已是另一個會員，不合併
+							await db.update(schema.user).set({ email: googleEmail, emailVerified: true, updatedAt: new Date() }).where(eq(schema.user.id, created.userId));
+							await db.update(schema.customers).set({ contactEmail: googleEmail, updatedAt: new Date() }).where(and(eq(schema.customers.userId, created.userId), isNull(schema.customers.contactEmail)));
+						} catch (error) {
+							console.error('[auth] 綁定 Google 後更新 email 失敗', error);
+						}
+					},
+				},
+			},
 			user: {
 				create: {
 				after: async (createdUser, context) => {
