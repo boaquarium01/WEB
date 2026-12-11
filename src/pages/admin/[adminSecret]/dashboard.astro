@@ -202,20 +202,30 @@ const shopProductsHref = `${shopAdminHref}/products`;
       <button type="button" id="qrModalBackdrop" class="qr-modal__backdrop" aria-label="關閉"></button>
       <div class="qr-modal__panel">
         <header class="qr-modal__head">
-          <span class="qr-modal__title">前台網址</span>
-          <button type="button" id="qrModalClose" class="qr-modal__close" aria-label="關閉">✕</button>
+          <span class="qr-modal__badge" aria-hidden="true"><i class="fa-solid fa-qrcode"></i></span>
+          <div class="qr-modal__heading">
+            <span class="qr-modal__title">商品 QR Code</span>
+            <span class="qr-modal__sub">掃描即開啟前台商品頁</span>
+          </div>
+          <button type="button" id="qrModalClose" class="qr-modal__close" aria-label="關閉"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
         </header>
         <div class="qr-modal__body">
-          <p id="qrModalUrl" class="qr-modal__url"></p>
           <div class="qr-modal__imgWrap">
-            <img id="qrModalImg" class="qr-modal__img" width="240" height="240" alt="" />
+            <div class="qr-modal__frame">
+              <img id="qrModalImg" class="qr-modal__img" width="220" height="220" alt="" />
+            </div>
+          </div>
+          <div class="qr-modal__urlRow">
+            <i class="fa-solid fa-link" aria-hidden="true"></i>
+            <p id="qrModalUrl" class="qr-modal__url"></p>
+            <a id="qrModalOpen" class="qr-modal__open" href="#" target="_blank" rel="noopener" aria-label="在新分頁開啟前台"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
           </div>
           <div class="qr-modal__actions">
-            <button type="button" id="qrModalSaveImg" class="qr-modal__btn qr-modal__btn--primary">儲存照片</button>
-            <button type="button" id="qrModalCopyImg" class="qr-modal__btn qr-modal__btn--secondary">複製照片</button>
-            <button type="button" id="qrModalShare" class="qr-modal__btn qr-modal__btn--secondary">分享</button>
-          </div>
-        </div>
+            <button type="button" id="qrModalSaveImg" class="qr-modal__btn qr-modal__btn--primary"><i class="fa-solid fa-download" aria-hidden="true"></i><span>儲存照片</span></button>
+            <button type="button" id="qrModalCopyImg" class="qr-modal__btn qr-modal__btn--secondary"><i class="fa-regular fa-copy" aria-hidden="true"></i><span>複製照片</span></button>
+            <button type="button" id="qrModalSaveSvg" class="qr-modal__btn qr-modal__btn--secondary"><i class="fa-solid fa-print" aria-hidden="true"></i><span>印刷檔 SVG</span></button>
+            <button type="button" id="qrModalShare" class="qr-modal__btn qr-modal__btn--secondary"><i class="fa-solid fa-share-nodes" aria-hidden="true"></i><span>分享</span></button>
+          </div>        </div>
       </div>
     </div>
     <div id="imgPreviewModal" class="img-modal" hidden>
@@ -261,6 +271,12 @@ const shopProductsHref = `${shopAdminHref}/products`;
     const qrModalSaveImg = document.getElementById('qrModalSaveImg');
     const qrModalCopyImg = document.getElementById('qrModalCopyImg');
     const qrModalShare = document.getElementById('qrModalShare');
+    const qrModalSaveSvg = document.getElementById('qrModalSaveSvg');
+    const qrModalOpen = document.getElementById('qrModalOpen');
+    /** QR：容錯 L（格子最少，縮小印刷較好掃）、留白 1 格（與店內小卡一致；qzone，以模組為單位），margin=0 避免再加像素邊。 */
+    const qrApiUrl = (data, format = 'png', size = 1000) =>
+      `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&ecc=L&qzone=1&margin=0&format=${format}&data=${encodeURIComponent(data)}`;
+    const COPY_QR_LABEL = '<i class="fa-regular fa-copy" aria-hidden="true"></i><span>複製照片</span>';
 
     const modelTabs = document.getElementById('modelTabs');
     const refreshBtn = document.getElementById('refreshBtn');
@@ -428,7 +444,9 @@ const shopProductsHref = `${shopAdminHref}/products`;
       if (!(qrModal instanceof HTMLElement) || !qrModalUrl || !(qrModalImg instanceof HTMLImageElement)) return;
       qrModalUrl.textContent = url;
       qrModalImg.alt = `QR：${url}`;
-      qrModalImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=10&data=${encodeURIComponent(url)}`;
+      qrModalImg.src = qrApiUrl(url, 'png', 1000);
+      if (qrModalOpen instanceof HTMLAnchorElement) qrModalOpen.href = url;
+      qrModalImg.addEventListener('load', () => void getQrImageBlobCached(), { once: true });
       qrModal.hidden = false;
       qrModal.setAttribute('aria-hidden', 'false');
       try {
@@ -449,7 +467,7 @@ const shopProductsHref = `${shopAdminHref}/products`;
           copyQrSuccessTimer = 0;
         }
         qrModalCopyImg.classList.remove('is-success');
-        qrModalCopyImg.textContent = '複製照片';
+        qrModalCopyImg.innerHTML = COPY_QR_LABEL;
         qrModalCopyImg.setAttribute('aria-label', '複製照片');
       }
       try {
@@ -476,7 +494,10 @@ const shopProductsHref = `${shopAdminHref}/products`;
         const parts = u.pathname.split('/').filter(Boolean);
         const last = parts[parts.length - 1] || 'qrcode';
         const safe = String(last).replace(/[^a-zA-Z0-9\u4e00-\u9fff-_]/g, '_').slice(0, 48);
-        return `boaquarium-qrcode-${safe || 'link'}.png`;
+        const row = state.selected;
+        const rawName = row?.title ?? row?.name ?? row?.attributes?.title ?? row?.attributes?.name ?? '';
+        const name = String(rawName).trim().replace(/[\\/:*?"<>|\s]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
+        return name ? `\u6c34\u535a\u9928-${name}-${safe || 'link'}.png` : `boaquarium-qrcode-${safe || 'link'}.png`;
       } catch {
         return `boaquarium-qrcode-${Date.now()}.png`;
       }
@@ -512,56 +533,80 @@ const shopProductsHref = `${shopAdminHref}/products`;
       setStatus('已觸發下載（若未儲存請在新分頁長按圖片另存）');
     }
 
+    async function saveQrSvg() {
+      const url = qrModalUrl?.textContent?.trim() ?? '';
+      if (!url) {
+        setStatus('無 QR 可下載');
+        return;
+      }
+      const fn = suggestQrFilename().replace(/\.png$/, '.svg');
+      try {
+        const res = await fetch(qrApiUrl(url, 'svg', 1000), { mode: 'cors' });
+        if (!res.ok) throw new Error('svg');
+        const blob = new Blob([await res.text()], { type: 'image/svg+xml' });
+        const href = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = href;
+        a.download = fn;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(href);
+        setStatus('已下載 SVG 印刷檔');
+      } catch {
+        setStatus('SVG 下載失敗，請稍後再試或改用儲存照片');
+      }
+    }
+
     let copyQrSuccessTimer = 0;
-    function markCopyQrPhotoSuccess() {
+    /** 複製按鈕狀態：loading（複製中）／success（綠勾）／error（紅叉），2 秒後回到原樣。 */
+    function setCopyQrState(state, text) {
       if (!(qrModalCopyImg instanceof HTMLButtonElement)) return;
-      qrModalCopyImg.classList.add('is-success');
-      qrModalCopyImg.innerHTML = '<i class="fa-solid fa-check" aria-hidden="true"></i><span>已複製</span>';
-      qrModalCopyImg.setAttribute('aria-label', '已複製照片');
-      if (copyQrSuccessTimer) window.clearTimeout(copyQrSuccessTimer);
+      if (copyQrSuccessTimer) {
+        window.clearTimeout(copyQrSuccessTimer);
+        copyQrSuccessTimer = 0;
+      }
+      qrModalCopyImg.classList.remove('is-loading', 'is-success', 'is-error');
+      qrModalCopyImg.disabled = state === 'loading';
+      const icon = { loading: 'fa-solid fa-spinner fa-spin', success: 'fa-solid fa-circle-check', error: 'fa-solid fa-circle-xmark' }[state];
+      qrModalCopyImg.classList.add(`is-${state}`);
+      qrModalCopyImg.innerHTML = `<i class="${icon}" aria-hidden="true"></i><span>${text}</span>`;
+      qrModalCopyImg.setAttribute('aria-label', text);
+      if (state === 'loading') return;
       copyQrSuccessTimer = window.setTimeout(() => {
-        qrModalCopyImg.classList.remove('is-success');
-        qrModalCopyImg.textContent = '複製照片';
+        qrModalCopyImg.classList.remove('is-success', 'is-error');
+        qrModalCopyImg.innerHTML = COPY_QR_LABEL;
         qrModalCopyImg.setAttribute('aria-label', '複製照片');
         copyQrSuccessTimer = 0;
       }, 2000);
     }
+    function markCopyQrPhotoSuccess() {
+      setCopyQrState('success', '已複製');
+    }
+
+    /** 圖片 blob 快取：開視窗時先抓，按複製時不必等網路（避免瀏覽器判定已離開點擊動作而拒絕寫入剪貼簿）。 */
+    let qrBlobCache = { src: '', promise: null };
+    function getQrImageBlobCached() {
+      const src = qrModalImg instanceof HTMLImageElement ? qrModalImg.src : '';
+      if (!src) return Promise.resolve(null);
+      if (qrBlobCache.src !== src || !qrBlobCache.promise) {
+        qrBlobCache = { src, promise: getQrImageBlob() };
+      }
+      return qrBlobCache.promise;
+    }
 
     async function copyQrPhoto() {
-      const blob = await getQrImageBlob();
-      if (!blob || blob.size <= 0) {
-        setStatus('無 QR 圖可複製');
-        return;
-      }
-      const mime = blob.type && blob.type.startsWith('image/') ? blob.type : 'image/png';
-      const pngBlob =
-        mime === 'image/png'
-          ? blob
-          : await (async () => {
-              try {
-                const bmp = await createImageBitmap(blob);
-                const canvas = document.createElement('canvas');
-                canvas.width = bmp.width;
-                canvas.height = bmp.height;
-                const ctx = canvas.getContext('2d');
-                if (!ctx) return blob;
-                ctx.drawImage(bmp, 0, 0);
-                bmp.close?.();
-                const out = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-                return out || blob;
-              } catch {
-                return blob;
-              }
-            })();
+      setCopyQrState('loading', '複製中…');
+      const blobPromise = getQrImageBlobCached().then((blob) => {
+        if (!blob || blob.size <= 0) throw new Error('no-blob');
+        return blob.type === 'image/png' ? blob : new Blob([blob], { type: 'image/png' });
+      });
       try {
         if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
           throw new Error('clipboard-image-unsupported');
         }
-        await navigator.clipboard.write([
-          new ClipboardItem({
-            [pngBlob.type || 'image/png']: pngBlob
-          })
-        ]);
+        // 立即呼叫 write（仍在點擊動作內），內容用 Promise 傳入：Safari／iOS 需要這樣才會允許
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blobPromise })]);
         markCopyQrPhotoSuccess();
         setStatus('已複製 QR 照片到剪貼簿');
       } catch {
@@ -569,10 +614,12 @@ const shopProductsHref = `${shopAdminHref}/products`;
           const url = qrModalUrl?.textContent?.trim() ?? '';
           if (url) {
             await navigator.clipboard.writeText(url);
+            setCopyQrState('success', '已複製網址');
             setStatus('此瀏覽器不支援複製圖片，已改為複製網址');
             return;
           }
         } catch {}
+        setCopyQrState('error', '複製失敗');
         setStatus('無法複製照片（請改用儲存照片或手動截圖）');
       }
     }
@@ -715,13 +762,16 @@ const shopProductsHref = `${shopAdminHref}/products`;
       return { ...(x.attributes ?? {}), ...x, id: x.id, documentId: x.documentId };
     }
     /** Strapi categories API 回傳列，依 orderRank（數字 1,2,3…）排序，供篩選與表單下拉一致 */
+    /** 分類排序值：支援「0|i00003:」與舊的「3」兩種格式，取出數字比較 */
+    function rankValue(value) {
+      const digits = String(value ?? '').match(/\d+/g);
+      return digits ? Number(digits[digits.length - 1]) : 999999;
+    }
     function sortCategoriesByOrderRank(raw) {
       if (!Array.isArray(raw)) return [];
       return [...raw].sort((a, b) => {
-        const ra = Number(String(a.attributes?.orderRank ?? a.orderRank ?? '').trim());
-        const rb = Number(String(b.attributes?.orderRank ?? b.orderRank ?? '').trim());
-        const na = Number.isFinite(ra) ? ra : 999999;
-        const nb = Number.isFinite(rb) ? rb : 999999;
+        const na = rankValue(a.attributes?.orderRank ?? a.orderRank);
+        const nb = rankValue(b.attributes?.orderRank ?? b.orderRank);
         if (na !== nb) return na - nb;
         const nameA = String(a.attributes?.name ?? a.name ?? '');
         const nameB = String(b.attributes?.name ?? b.name ?? '');
@@ -2940,8 +2990,8 @@ const shopProductsHref = `${shopAdminHref}/products`;
         if (isCategorySortMode()) {
           // 只在載入時依 orderRank 排序一次，後續調整以陣列順序為準
           state.entries = [...state.entries].sort((a, b) => {
-            const ra = Number.isFinite(Number(a.orderRank)) ? Number(a.orderRank) : 999999;
-            const rb = Number.isFinite(Number(b.orderRank)) ? Number(b.orderRank) : 999999;
+            const ra = rankValue(a.orderRank);
+            const rb = rankValue(b.orderRank);
             if (ra !== rb) return ra - rb;
             return String(a.name ?? '').localeCompare(String(b.name ?? ''), 'zh-Hant');
           });
@@ -3053,7 +3103,8 @@ const shopProductsHref = `${shopAdminHref}/products`;
         const id = kOf(row);
         if (!id) continue;
         // Strapi schema: orderRank 是 string
-        const nextRank = String(idx + 1);
+        // 與前台排序一致：補零的固定格式，文字排序也不會把 10 排在 2 前面
+        const nextRank = `0|i${String(idx + 1).padStart(5, '0')}:`;
         const current = String(row.orderRank ?? '').trim();
         if (current === nextRank) continue;
         setStatus(`儲存中…（${idx + 1}/${state.entries.length}）`);
@@ -3601,6 +3652,7 @@ ${describePlan(plan)}`, { okLabel: "套用變更" });
     if (qrModalSaveImg) qrModalSaveImg.addEventListener('click', () => void saveQrPhoto());
     if (qrModalCopyImg) qrModalCopyImg.addEventListener('click', () => void copyQrPhoto());
     if (qrModalShare) qrModalShare.addEventListener('click', () => void shareQrContent());
+    if (qrModalSaveSvg) qrModalSaveSvg.addEventListener('click', () => void saveQrSvg());
 
     // 若後端沒有設 STRAPI_API_TOKEN，通常會得到 401/403；提供一次性輸入 token 的 fallback。
     window.addEventListener('keydown', async (e) => {
@@ -5128,106 +5180,192 @@ ${describePlan(plan)}`, { okLabel: "套用變更" });
     max-height: min(90dvh, 92svh);
     overflow: auto;
     background: #fff;
-    border-radius: 14px;
-    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.22);
-    border: 1px solid #e2e8f0;
+    border-radius: 20px;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28), 0 2px 6px rgba(15, 23, 42, 0.08);
+    animation: qrModalIn 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  @keyframes qrModalIn {
+    from { opacity: 0; transform: translateY(10px) scale(0.98); }
+    to { opacity: 1; transform: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .qr-modal__panel { animation: none; }
   }
   .qr-modal__head {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 10px 14px;
-    border-bottom: 1px solid #e8eef4;
+    gap: 12px;
+    padding: 16px 14px 14px 16px;
+    background: linear-gradient(135deg, #eef4ff 0%, #f5f9ff 60%, #ffffff 100%);
+    border-bottom: 1px solid #e8eef6;
+  }
+  .qr-modal__badge {
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    color: #fff;
+    font-size: 1.15rem;
+    background: linear-gradient(135deg, #3b6fd8 0%, #2a4fa8 100%);
+    box-shadow: 0 4px 12px rgba(42, 79, 168, 0.3);
+  }
+  .qr-modal__heading {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
   }
   .qr-modal__title {
     font-weight: 900;
-    font-size: 0.95rem;
-    color: #1e293b;
+    font-size: 1rem;
+    color: #0f172a;
+  }
+  .qr-modal__sub {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: #64748b;
   }
   .qr-modal__close {
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
     border: 0;
-    background: transparent;
-    font-size: 1.15rem;
-    line-height: 1;
-    padding: 4px 8px;
+    background: rgba(255, 255, 255, 0.8);
+    font-size: 1.05rem;
     cursor: pointer;
     color: #64748b;
-    border-radius: 8px;
+    border-radius: 10px;
   }
   .qr-modal__close:hover {
-    background: #f1f5f9;
+    background: #e2e8f0;
     color: #0f172a;
   }
   .qr-modal__body {
-    padding: 14px 16px 18px;
-  }
-  .qr-modal__url {
-    margin: 0 0 14px;
-    font-size: 0.72rem;
-    font-weight: 700;
-    word-break: break-all;
-    color: #475569;
-    line-height: 1.4;
-    text-align: left;
+    padding: 18px 16px 16px;
   }
   .qr-modal__imgWrap {
     display: flex;
     justify-content: center;
   }
+  .qr-modal__frame {
+    padding: 10px;
+    border-radius: 18px;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.07);
+  }
   .qr-modal__img {
     display: block;
+    width: 220px;
     max-width: 100%;
     height: auto;
-    border-radius: 10px;
-    border: 1px solid #e2e8f0;
+    aspect-ratio: 1;
+    border-radius: 8px;
+    image-rendering: pixelated;
+  }
+  .qr-modal__urlRow {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 14px 0 0;
+    padding: 8px 8px 8px 12px;
+    border-radius: 12px;
+    background: #f1f5f9;
+    color: #64748b;
+    font-size: 0.8rem;
+  }
+  .qr-modal__url {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: #334155;
+    line-height: 1.35;
+    word-break: break-all;
+  }
+  .qr-modal__open {
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    color: #2a4fa8;
+    background: #fff;
+    border: 1px solid #dbe3f0;
+  }
+  .qr-modal__open:hover {
+    background: #eef4ff;
   }
   .qr-modal__actions {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
     gap: 10px;
-    justify-content: center;
-    margin-top: 16px;
+    margin-top: 14px;
   }
   .qr-modal__btn {
-    flex: 1 1 auto;
-    min-width: 120px;
-    min-height: 42px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 44px;
     cursor: pointer;
-    border-radius: 11px;
-    padding: 10px 14px;
-    font-weight: 700;
+    border-radius: 12px;
+    padding: 10px 12px;
+    font-weight: 800;
     font-size: 0.86rem;
     letter-spacing: 0.02em;
     transition:
-      filter 0.2s ease,
       box-shadow 0.2s ease,
       background 0.2s ease,
       transform 0.12s ease;
+  }
+  .qr-modal__btn:active {
+    transform: scale(0.98);
   }
   .qr-modal__btn:focus-visible {
     outline: 2px solid var(--tb-accent-soft);
     outline-offset: 2px;
   }
   .qr-modal__btn--primary {
-    border: 1px solid #c5d4f0;
-    color: var(--tb-ink, #2a3148);
-    background: linear-gradient(180deg, #e8eeff 0%, #dce4fb 100%);
-    box-shadow: 0 2px 8px rgba(91, 108, 180, 0.12);
+    border: 1px solid #2a4fa8;
+    color: #fff;
+    background: linear-gradient(180deg, #3b6fd8 0%, #2a4fa8 100%);
+    box-shadow: 0 4px 12px rgba(42, 79, 168, 0.25);
   }
   .qr-modal__btn--primary:hover {
-    filter: brightness(1.02);
-    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(42, 79, 168, 0.32);
   }
   .qr-modal__btn--secondary {
     border: 1px solid #dce1ee;
     color: #334155;
     background: #fff;
-    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+  }
+  .qr-modal__btn--secondary > i {
+    color: #2a4fa8;
   }
   .qr-modal__btn--secondary:hover {
     background: #f8fafc;
-    transform: translateY(-1px);
+  }
+  .qr-modal__hint {
+    display: flex;
+    gap: 6px;
+    align-items: flex-start;
+    margin: 12px 2px 0;
+    font-size: 0.72rem;
+    line-height: 1.45;
+    color: #64748b;
+  }
+  .qr-modal__hint > i {
+    margin-top: 2px;
+    color: #94a3b8;
   }
   #qrModalCopyImg.is-success {
     border-color: rgba(16, 185, 129, 0.45);
@@ -5236,7 +5374,30 @@ ${describePlan(plan)}`, { okLabel: "套用變更" });
     box-shadow: 0 2px 8px rgba(16, 185, 129, 0.16);
   }
   #qrModalCopyImg.is-success > i {
-    margin-right: 6px;
+    color: #059669;
+  }
+  #qrModalCopyImg.is-success {
+    animation: qrCopyPop 0.28s ease;
+  }
+  #qrModalCopyImg.is-loading {
+    cursor: progress;
+    opacity: 0.8;
+  }
+  #qrModalCopyImg.is-error {
+    border-color: rgba(220, 38, 38, 0.4);
+    color: #991b1b;
+    background: #fef2f2;
+  }
+  #qrModalCopyImg.is-error > i {
+    color: #dc2626;
+  }
+  @keyframes qrCopyPop {
+    0% { transform: scale(0.96); }
+    60% { transform: scale(1.03); }
+    100% { transform: scale(1); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #qrModalCopyImg.is-success { animation: none; }
   }
 
   .img-modal {
