@@ -2517,6 +2517,7 @@ const shopProductsHref = `${shopAdminHref}/products`;
       editCategoriesBtn.style.display = isProductSortMode() ? 'inline-flex' : 'none';
       productListSort.style.display = isProductSortMode() ? 'none' : 'block';
       productStatusFilter.style.display = isProductSortMode() ? 'none' : 'block';
+      [productListSort, productStatusFilter].forEach((select) => { if (select.parentElement?.classList.contains('icon-select')) select.parentElement.hidden = isProductSortMode(); });
       categoryFilter.innerHTML = '<option value="">分類</option>';
       state.categoryOptions.forEach((x) => {
         const o = document.createElement('option');
@@ -2624,6 +2625,7 @@ const shopProductsHref = `${shopAdminHref}/products`;
         productListSort.value = 'default';
         productStatusFilter.style.display = 'none';
         productStatusFilter.value = 'all';
+        [productListSort, productStatusFilter].forEach((select) => { if (select.parentElement?.classList.contains('icon-select')) select.parentElement.hidden = true; });
       }
       fill(state.selected);
       formRoot.oninput = (e) => {
@@ -7510,8 +7512,9 @@ ${describePlan(plan)}`, { okLabel: "套用變更" });
   body:has(.commerce-admin) .adminx .listpane__filters .search--category { flex: 1 1 140px; min-width: 0; max-width: none; width: auto; font-size: 13px; text-overflow: ellipsis; }
   body:has(.commerce-admin) .adminx .icon-select { position: relative; flex: 0 0 42px; width: 42px; height: 42px; box-sizing: border-box; display: grid; place-items: center; border: 1px solid #dbe5e2; border-radius: 10px; background: #fff; color: var(--commerce-primary-dark, #17695e); cursor: pointer; }
   body:has(.commerce-admin) .adminx .icon-select:hover { background: #f1f7f5; }
-  body:has(.commerce-admin) .adminx .icon-select > select { position: absolute; inset: 0; width: 100% !important; height: 100% !important; max-width: none; margin: 0; padding: 0; opacity: 0; cursor: pointer; flex: none !important; }
-  body:has(.commerce-admin) .adminx .icon-select:has(> select[style*="none"]) { display: none; }
+  body:has(.commerce-admin) .adminx .icon-select > select { position: absolute; inset: 0; z-index: 1; display: block !important; width: 100% !important; height: 100% !important; min-width: 0 !important; max-width: none; margin: 0; padding: 0; border: 0; opacity: 0; font-size: 16px; -webkit-appearance: none; appearance: none; background: transparent; cursor: pointer; flex: none !important; }
+  body:has(.commerce-admin) .adminx .icon-select[hidden] { display: none !important; }
+  body:has(.commerce-admin) .adminx .icon-select > i { position: relative; z-index: 0; pointer-events: none; font-size: 15px; line-height: 1; }
   /* 有套用排序或篩選時，圖示鈕變深色提醒 */
   body:has(.commerce-admin) .adminx .icon-select.is-active { background: var(--commerce-primary, #156a66); border-color: var(--commerce-primary, #156a66); color: #fff; }
   body:has(.commerce-admin) .adminx .listpane__filters .search-toggle { flex: 0 0 42px; width: 42px; height: 42px; }
