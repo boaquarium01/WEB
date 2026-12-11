@@ -3,7 +3,7 @@ import Layout from '../layouts/Layout.astro';
 import ProductGridStagger from '../components/ProductGridStagger.astro';
 import HomeHeroSpotlight from '../components/HomeHeroSpotlight.astro';
 import { getAllCategories, getFeaturedProducts, getHeroSpotlightProducts } from '../data/products';
-import { SITE_TITLE, SITE_DESCRIPTION } from '../config/site';
+import { SITE_TITLE, SITE_DESCRIPTION, SITE_KEYWORDS } from '../config/site';
 import { getCartItemCount } from '../lib/services/cart';
 import { formatTwd, listCatalogProducts } from '../lib/services/catalog';
 import { getVisiblePromoTabs } from '../lib/promoTabs';
@@ -94,7 +94,7 @@ const MAP_EMBED_URL =
   'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3617.087046809083!2d121.20608327537416!3d24.963152877862406!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x346823c9a9082775%3A0x46974ac2f01f881b!2z5rC05Y2a6aSo5rC05peP!5e0!3m2!1szh-TW!2stw!4v1776927080986!5m2!1szh-TW!2stw';
 ---
 
-<Layout title={SITE_TITLE} description={SITE_DESCRIPTION}>
+<Layout title={SITE_TITLE} description={SITE_DESCRIPTION} keywords={SITE_KEYWORDS}>
   <div class="site" id="home">
     <header
       id="siteHeader"

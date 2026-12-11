@@ -80,6 +80,14 @@ const categoryUrl = (slug: string) => {
 	if (sort !== 'recommended') categoryParams.set('sort', sort);
 	return `/products/1?${categoryParams.toString()}`;
 };
+/** SEO 描述：分類名＋前幾個商品名，讓每個分類頁的描述都不一樣 */
+const sampleNames = [...new Set(filtered.map((p) => p.name).filter(Boolean))].slice(0, 4).join('、');
+const seoDescription = activeCategoryLabel
+	? `桃園中壢水博館水族｜${activeCategoryLabel}專區，共 ${filtered.length} 項${sampleNames ? `：${sampleNames}等` : ''}。歡迎線上選購或來店參觀。`
+	: `桃園中壢水博館水族全部商品：淡水魚、水草、魚缸與水族器材${sampleNames ? `，包含${sampleNames}等` : ''}。歡迎線上選購或來店參觀。`;
+const seoBreadcrumbs = activeCategoryLabel
+	? [{ name: '全部商品', path: '/products/1' }, { name: activeCategoryLabel, path: `/products/1?category=${encodeURIComponent(activeCategory)}` }]
+	: [{ name: '全部商品', path: '/products/1' }];
 Astro.response.headers.set(
 	'Cache-Control',
 	'public, max-age=0, s-maxage=30, stale-while-revalidate=120, must-revalidate',
@@ -88,7 +96,8 @@ Astro.response.headers.set(
 
 <SiteLayout
 	title={`${title}${page > 1 ? `（第 ${page} 頁）` : ''}｜桃園中壢水博館水族`}
-	description={`桃園中壢水博館水族商品列表，每頁 ${pageSize} 項。`}
+	description={seoDescription}
+	breadcrumbs={seoBreadcrumbs}
 	wide
 	legacyFooter
 	productBack={{ href: backUrl, label: activeCategory ? '全部商品' : '首頁' }}

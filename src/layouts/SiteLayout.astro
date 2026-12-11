@@ -15,7 +15,7 @@ interface Props {
 	legacyFooter?: boolean;
 }
 
-const { title, description, wide = false, productBack, legacyFooter = false } = Astro.props;
+const { title, description, wide = false, productBack, legacyFooter = false, ogImage, breadcrumbs } = Astro.props;
 const user = Astro.locals.user;
 let cartCount = 0;
 if (user) {
@@ -34,7 +34,7 @@ const promoLinks = promoTabs.map((tab) => ({ href: `/promo/${tab.slug}`, label: 
 const accountLink = user ? { href: '/account', label: '會員中心' } : { href: '/account/login', label: '登入' };
 ---
 
-<Layout title={title} description={description}>
+<Layout title={title} description={description} ogImage={ogImage} breadcrumbs={breadcrumbs}>
 	<header
 		id="siteHeader"
 		class="site-header sticky top-0 z-[100] border-b border-[var(--aq-line)] bg-[color-mix(in_srgb,var(--aq-sand)_88%,white)] shadow-[0_6px_24px_rgba(26,34,33,0.05)] backdrop-blur-[14px]"

@@ -353,12 +353,12 @@ export async function runSanityDashboardRequest(opts: {
 			}
 			const listOnly = url.searchParams.get('view') === 'list-index';
 			const query = listOnly ? `*[_type == "product" && defined(slug.current)] | order(name asc) {
-				_id, name, slug, enabled, sortOrder, featured, heroSpotlight, image,
+				_id, _updatedAt, name, slug, enabled, sortOrder, featured, heroSpotlight, image,
 				specificationsEnabled, option1Name, variants[]{ _key },
 				"category": category->{ _id, name, "slug": slug.current }
 			}` : PRODUCT_FETCH;
 			const docs = await client.fetch(query);
-			const rows = (docs as Record<string, unknown>[]).map((d) => ({ ...mapProductRow(d, b), ...(listOnly ? { __listOnly: true } : {}) }));
+			const rows = (docs as Record<string, unknown>[]).map((d) => ({ ...mapProductRow(d, b), updatedAt: d._updatedAt ?? null, ...(listOnly ? { __listOnly: true } : {}) }));
 			return { status: 200, body: { data: rows } };
 		}
 		if (pathname.startsWith('/api/categories')) {

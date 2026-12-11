@@ -11,7 +11,8 @@ const {
   description = defaultDescription,
   keywords,
   ogImage,
-  ogType = 'website'
+  ogType = 'website',
+  breadcrumbs
 } = Astro.props;
 
 const pageUrl = Astro.url.href;
@@ -46,7 +47,57 @@ if (user) {
 	}
 }
 const keywordsContent = Array.isArray(keywords) ? keywords.join(', ') : typeof keywords === 'string' ? keywords : '';
-const twitterCard = ogImage ? 'summary_large_image' : 'summary';
+/** 分享圖：頁面沒指定時用店面照（1200×630），一律轉成完整網址 */
+const shareImage = new URL(ogImage || '/og-store.jpg', Astro.url.origin).href;
+const twitterCard = 'summary_large_image';
+/** 首頁的店家結構化資料（Google 可顯示地址、電話、營業時間） */
+const storeJsonLd = currentPath === '/' ? {
+	'@context': 'https://schema.org',
+	'@type': 'PetStore',
+	name: '水博館水族',
+	url: Astro.url.origin + '/',
+	image: new URL('/og-store.jpg', Astro.url.origin).href,
+	logo: new URL('/web-app-manifest-512x512.png', Astro.url.origin).href,
+	description: '專注淡水魚水族販售，提供水族系統規劃、魚隻健檢、魚缸保養與水族器材銷售。',
+	telephone: '+886-3-402-8721',
+	address: {
+		'@type': 'PostalAddress',
+		streetAddress: '環西路二段69號',
+		addressLocality: '中壢區',
+		addressRegion: '桃園市',
+		postalCode: '320',
+		addressCountry: 'TW',
+	},
+	geo: { '@type': 'GeoCoordinates', latitude: 24.96315, longitude: 121.20608 },
+	areaServed: { '@type': 'AdministrativeArea', name: '桃園市' },
+	knowsAbout: ['淡水魚', '水草造景', '魚缸', '魚缸保養', '水族器材'],
+	openingHoursSpecification: [{
+		'@type': 'OpeningHoursSpecification',
+		dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
+		opens: '10:00',
+		closes: '21:00',
+	}],
+	sameAs: ['https://www.facebook.com/Taoyuan.Zhongli.Water.Museum', 'https://line.me/R/ti/p/@407hrczr'],
+} : null;
+/** 首頁：告訴 Google 網站名稱（搜尋結果最上方顯示「水博館水族」） */
+const websiteJsonLd = currentPath === '/' ? {
+	'@context': 'https://schema.org',
+	'@type': 'WebSite',
+	name: '水博館水族',
+	alternateName: ['水博館', 'BoAquarium'],
+	url: Astro.url.origin + '/',
+} : null;
+/** 麵包屑（首頁 › 分類 › 商品）：傳入 [{ name, path }] */
+const breadcrumbJsonLd = Array.isArray(breadcrumbs) && breadcrumbs.length ? {
+	'@context': 'https://schema.org',
+	'@type': 'BreadcrumbList',
+	itemListElement: [{ name: '首頁', path: '/' }, ...breadcrumbs].map((item, i) => ({
+		'@type': 'ListItem',
+		position: i + 1,
+		name: item.name,
+		item: new URL(item.path, Astro.url.origin).href,
+	})),
+} : null;
 ---
 
 <!doctype html>
@@ -76,13 +127,14 @@ const twitterCard = ogImage ? 'summary_large_image' : 'summary';
 		<meta property="og:type" content={ogType} />
 		<meta property="og:url" content={pageUrl} />
 		<meta property="og:locale" content="zh_TW" />
-		{ogImage ? (
-			<>
-				<meta property="og:image" content={ogImage} />
-				<meta property="og:image:alt" content={title} />
-				<meta name="twitter:image" content={ogImage} />
-			</>
-		) : null}
+		<meta property="og:site_name" content="水博館水族" />
+		<meta property="og:image" content={shareImage} />
+		{!ogImage ? <><meta property="og:image:width" content="1200" /><meta property="og:image:height" content="630" /></> : null}
+		<meta property="og:image:alt" content={title} />
+		<meta name="twitter:image" content={shareImage} />
+		{storeJsonLd ? <script type="application/ld+json" set:html={JSON.stringify(storeJsonLd)} /> : null}
+		{websiteJsonLd ? <script type="application/ld+json" set:html={JSON.stringify(websiteJsonLd)} /> : null}
+		{breadcrumbJsonLd ? <script type="application/ld+json" set:html={JSON.stringify(breadcrumbJsonLd)} /> : null}
 		<meta name="twitter:card" content={twitterCard} />
 		<meta name="twitter:title" content={title} />
 		<meta name="twitter:description" content={description} />

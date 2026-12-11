@@ -40,6 +40,8 @@ const priceRange = minimumPrice > 0 ? (minimumPrice === maximumPrice ? formatTwd
 // 後台設為禁售（規格全部停用）不是缺貨，不顯示「暫無庫存」
 const saleStopped = product.skus.length > 0 && product.skus.every((sku) => !sku.isActive);
 const defaultCanPurchase = Boolean(defaultSku?.isActive && defaultSku.sellingPrice > 0 && (defaultSku.available < 0 || defaultSku.available >= product.minimumPurchaseQuantity));
+// 規格都沒填售價：只介紹規格、顯示價格洽詢，不提供購買
+const inquiryOnly = !saleStopped && !product.skus.some((sku) => sku.isActive && sku.sellingPrice > 0);
 const hasNamedVariants = product.specifications.length > 0 && product.skus.some((sku) => sku.optionIds?.length);
 const specificationImages = [...new Set(product.specifications[0]?.options.map((option) => option.imageUrl).filter((url): url is string => Boolean(url)) ?? [])];
 const images = [...new Set([
@@ -53,6 +55,12 @@ const images = [...new Set([
 <SiteLayout
 	title={`${product.seoTitle ?? product.name}｜桃園中壢水博館水族`}
 	description={product.seoDescription ?? product.excerpt ?? product.name}
+	ogImage={product.imageUrl ?? product.galleryUrls[0] ?? undefined}
+	breadcrumbs={[
+		{ name: '全部商品', path: '/products/1' },
+		...(product.categorySlug && product.categoryLabel ? [{ name: product.categoryLabel, path: `/products/1?category=${encodeURIComponent(product.categorySlug)}` }] : []),
+		{ name: product.name, path: `/product/${encodeURIComponent(product.slug)}` },
+	]}
 	wide
 	legacyFooter
 	productBack={{
@@ -111,10 +119,12 @@ const images = [...new Set([
 			<h1>{product.name}</h1>
 			{/* 上架但禁售：只介紹商品，不顯示價格、庫存與購買區 */}
 			{!saleStopped && <p id="product-price" class="price">{priceRange}</p>}
-			{!saleStopped && hasNamedVariants && <button type="button" class="spec-summary" data-open-spec aria-label="選擇規格"><span class="spec-summary__rows">{product.specifications.map((specification) => <span class="spec-summary__row"><span class="spec-summary__label">{specification.name}</span><span class="spec-summary__values">{specification.options.map((option) => option.name).join('、')}</span></span>)}</span><i class="fa-solid fa-chevron-right spec-summary__arrow" aria-hidden="true"></i></button>}
+			{inquiryOnly && hasNamedVariants && <div class="spec-summary spec-summary--static"><span class="spec-summary__rows">{product.specifications.map((specification) => <span class="spec-summary__row"><span class="spec-summary__label">{specification.name}</span><span class="spec-summary__values">{specification.options.map((option) => option.name).join('、')}</span></span>)}</span></div>}
+			{!saleStopped && !inquiryOnly && hasNamedVariants && <button type="button" class="spec-summary" data-open-spec aria-label="選擇規格"><span class="spec-summary__rows">{product.specifications.map((specification) => <span class="spec-summary__row"><span class="spec-summary__label">{specification.name}</span><span class="spec-summary__values">{specification.options.map((option) => option.name).join('、')}</span></span>)}</span><i class="fa-solid fa-chevron-right spec-summary__arrow" aria-hidden="true"></i></button>}
 			{!saleStopped && product.minimumPurchaseQuantity > 1 && <p class="minimum-purchase-hint">最低購買數量：{product.minimumPurchaseQuantity} 件</p>}
 			{!saleStopped && product.priceTiers.length > 0 && <p class="minimum-purchase-hint">多件優惠：{product.priceTiers.map((tier) => `${tier.minQuantity}${tier.maxQuantity ? `–${tier.maxQuantity}` : '+'} 件 NT$ ${tier.unitPrice}/件`).join('・')}</p>}
-			{!product.inStock && !saleStopped && <p class="stock out" role="status">暫無庫存</p>}
+			{!product.inStock && !saleStopped && !inquiryOnly && <p class="stock out" role="status">暫無庫存</p>}
+			{inquiryOnly && <div class="inquiry-box"><p>此商品價格與庫存請洽詢門市，暫不提供線上購買。</p><a class="inquiry-box__btn" href="https://lin.ee/nG8kcR2" target="_blank" rel="noopener"><i class="fa-brands fa-line" aria-hidden="true"></i>LINE 詢問價格</a></div>}
 
 			{
 				saleStopped ? null : defaultSkuId && product.skus.some((sku) => sku.sellingPrice > 0) ? (
@@ -539,7 +549,11 @@ const images = [...new Set([
 	.spec-summary__label { flex: none; color: var(--aq-muted); }
 	.spec-summary__values { overflow: hidden; color: var(--aq-ink); text-overflow: ellipsis; white-space: nowrap; }
 	.spec-summary__arrow { flex: none; color: var(--aq-muted); font-size: .75rem; }
-	@media (min-width: 900px) { .spec-summary { display: none; } }
+	@media (min-width: 900px) { .spec-summary:not(.spec-summary--static) { display: none; } }
+	.spec-summary--static { cursor: default; background: #f7faf8; }
+	.inquiry-box { display: grid; gap: .6rem; margin: .4rem 0 1rem; padding: .85rem 1rem; border: 1px solid var(--aq-line); border-radius: 12px; background: #f7faf8; }
+	.inquiry-box p { margin: 0; color: var(--aq-muted); font-size: .9rem; }
+	.inquiry-box__btn { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-height: 44px; border-radius: 12px; background: #06c755; color: #fff; font-weight: 750; text-decoration: none; }
 	/* 加入購物車提示 */
 	:global(.cart-added-toast) { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); z-index: 80; display: flex; align-items: center; gap: .75rem; width: min(calc(100vw - 24px), 460px); padding: .7rem .75rem .7rem .95rem; border-radius: 14px; background: #1c3a3f; color: #fff; box-shadow: 0 12px 30px rgba(15, 35, 38, .28); opacity: 0; transform: translate(-50%, 12px); transition: opacity .2s ease, transform .2s ease; }
 	:global(.cart-added-toast.is-open) { opacity: 1; transform: translate(-50%, 0); }

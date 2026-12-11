@@ -52,21 +52,24 @@ const shopProductsHref = `${shopAdminHref}/products`;
           <button id="editCategoriesBtn" type="button" class="category-edit-entry" style="display:none;">
             <i class="fa-solid fa-folder-tree" aria-hidden="true"></i><span>編輯分類</span>
           </button>
-          <select id="productListSort" class="search search--sort" aria-label="商品排序" style="display:none;">
-            <option value="default">排序</option>
+          <label class="icon-select icon-select--sort" title="排序"><i class="fa-solid fa-arrow-down-wide-short" aria-hidden="true"></i><select id="productListSort" class="search search--sort" aria-label="商品排序" style="display:none;">
+            <option value="default">預設排序</option>
+            <option value="updated-desc">最新（變動）</option>
             <option value="name-asc">名稱↑</option>
             <option value="price-asc">價格↑</option>
             <option value="price-desc">價格↓</option>
             <option value="stock-asc">庫存↑</option>
             <option value="stock-desc">庫存↓</option>
-          </select>
-          <select id="productStatusFilter" class="search search--status" aria-label="商品狀態篩選" style="display:none;">
-            <option value="all">狀態</option>
+          </select></label>
+          <label class="icon-select icon-select--status" title="狀態篩選"><i class="fa-solid fa-filter" aria-hidden="true"></i><select id="productStatusFilter" class="search search--status" aria-label="商品狀態篩選" style="display:none;">
+            <option value="all">全部狀態</option>
             <option value="enabled">上架</option>
             <option value="disabled">未上架</option>
             <option value="sellable">販售</option>
             <option value="unsellable">禁售</option>
-          </select>
+            <option value="no-price">無價格</option>
+            <option value="no-stock">無庫存</option>
+          </select></label>
           <button id="searchToggle" class="search-toggle" type="button" aria-label="展開搜尋" aria-expanded="false" aria-controls="productSearchField"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></button>
           <div id="productSearchField" class="search-wrap">
             <span class="search-icon" aria-hidden="true"><i class="fa-solid fa-magnifying-glass"></i></span>
@@ -843,6 +846,14 @@ const shopProductsHref = `${shopAdminHref}/products`;
       clearTimeout(toastTimer);
       toastTimer = window.setTimeout(() => el.classList.remove('is-open'), tone === 'error' ? 6000 : 2600);
     }
+    function syncIconSelects() {
+      document.querySelectorAll('.icon-select > select').forEach((select) => {
+        const on = select.selectedIndex > 0;
+        select.parentElement.classList.toggle('is-active', on);
+        select.parentElement.title = on ? select.options[select.selectedIndex].text : select.getAttribute('aria-label');
+      });
+    }
+    document.addEventListener('change', (event) => { if (event.target instanceof HTMLSelectElement && event.target.closest('.icon-select')) syncIconSelects(); });
     function setStatus(text) {
       const t = String(text ?? '');
       if (/已儲存|已新增/.test(t)) showToast(t, 'ok');
@@ -2261,6 +2272,10 @@ const shopProductsHref = `${shopAdminHref}/products`;
         if (statusFilter === 'disabled') items = items.filter((x) => !Boolean(x.enabled));
         if (statusFilter === 'sellable') items = items.filter((x) => state.commerceSummary.get(kOf(x))?.canSell === true);
         if (statusFilter === 'unsellable') items = items.filter((x) => state.commerceSummary.has(kOf(x)) && state.commerceSummary.get(kOf(x))?.canSell === false);
+        // 無價格：沒有任何規格設定售價（前台顯示「價格洽詢」）
+        if (statusFilter === 'no-price') items = items.filter((x) => state.commerceSummary.get(kOf(x))?.price == null);
+        // 無庫存：庫存為 0（不限量不算）
+        if (statusFilter === 'no-stock') items = items.filter((x) => state.commerceSummary.get(kOf(x))?.stock === 0);
         items.sort((a, b) => {
           // 全部分類：先依分類下拉同順序（orderRank），再依分類內 sortOrder
           const catOrder = new Map(
@@ -2284,7 +2299,10 @@ const shopProductsHref = `${shopAdminHref}/products`;
         });
 
         const sortMode = String(productListSort.value ?? 'default');
-        if (sortMode === 'name-asc') {
+        if (sortMode === 'updated-desc') {
+          const time = (row) => { const t = Date.parse(String(row.updatedAt ?? '')); return Number.isFinite(t) ? t : 0; };
+          items.sort((a, b) => time(b) - time(a));
+        } else if (sortMode === 'name-asc') {
           items.sort((a, b) => String(a[titleKey] ?? '').localeCompare(String(b[titleKey] ?? ''), 'zh-Hant'));
         } else if (sortMode.startsWith('price-') || sortMode.startsWith('stock-')) {
           const field = sortMode.startsWith('price-') ? 'price' : 'stock';
@@ -7476,8 +7494,28 @@ ${describePlan(plan)}`, { okLabel: "套用變更" });
   /* 電腦版：編輯欄的操作鈕排成一列，固定在頂端時不會壓住大段內容 */
   @media (min-width: 901px) {
     body:has(.commerce-admin) .adminx[data-model] .topbar .actions { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 5px; }
-    body:has(.commerce-admin) .adminx[data-model] .topbar .actions > * { min-width: 0; min-height: 40px; padding: 4px 2px; font-size: 11px; }
+    body:has(.commerce-admin) .adminx[data-model] .topbar .actions > :not(.adv-wrap),
+    body:has(.commerce-admin) .adminx[data-model] .topbar .actions > .adv-wrap > #advancedBtn { min-width: 0; min-height: 40px; padding: 4px 2px; font-size: 11px; }
   }
   /* 按 Tab 或點欄位時，自動捲到工具列下方，不被擋住 */
   body:has(.commerce-admin) .adminx .formpane :is(input, select, textarea, [contenteditable]) { scroll-margin-top: 150px; }
+
+
+  /* 商品清單篩選列：分類拉寬顯示完整名稱；排序／狀態／搜尋改成同尺寸圖示鈕 */
+  body:has(.commerce-admin) .adminx .listpane__filters { display: grid !important; grid-template-columns: minmax(0, 1fr) repeat(3, 42px) !important; grid-auto-flow: row dense; align-items: center; justify-content: stretch; gap: 6px !important; }
+  body:has(.commerce-admin) .adminx .listpane__filters > .search--category { grid-column: 1; height: 42px; }
+  body:has(.commerce-admin) .adminx .listpane__filters > .icon-select, body:has(.commerce-admin) .adminx .listpane__filters > .search-toggle { justify-self: stretch; margin: 0 !important; }
+  body:has(.commerce-admin) .adminx .listpane__filters > .search-wrap { grid-column: 1 / -1; }
+  body:has(.commerce-admin) .adminx .listpane__filters > .category-edit-entry { grid-column: 1 / -1; }
+  body:has(.commerce-admin) .adminx .listpane__filters .search--category { flex: 1 1 140px; min-width: 0; max-width: none; width: auto; font-size: 13px; text-overflow: ellipsis; }
+  body:has(.commerce-admin) .adminx .icon-select { position: relative; flex: 0 0 42px; width: 42px; height: 42px; box-sizing: border-box; display: grid; place-items: center; border: 1px solid #dbe5e2; border-radius: 10px; background: #fff; color: var(--commerce-primary-dark, #17695e); cursor: pointer; }
+  body:has(.commerce-admin) .adminx .icon-select:hover { background: #f1f7f5; }
+  body:has(.commerce-admin) .adminx .icon-select > select { position: absolute; inset: 0; width: 100% !important; height: 100% !important; max-width: none; margin: 0; padding: 0; opacity: 0; cursor: pointer; flex: none !important; }
+  body:has(.commerce-admin) .adminx .icon-select:has(> select[style*="none"]) { display: none; }
+  /* 有套用排序或篩選時，圖示鈕變深色提醒 */
+  body:has(.commerce-admin) .adminx .icon-select.is-active { background: var(--commerce-primary, #156a66); border-color: var(--commerce-primary, #156a66); color: #fff; }
+  body:has(.commerce-admin) .adminx .listpane__filters .search-toggle { flex: 0 0 42px; width: 42px; height: 42px; }
+  /* 「進階」鈕：外層 .adv-wrap 要和其他操作鈕一樣撐滿格子 */
+  body:has(.commerce-admin) .adminx .topbar .actions > .adv-wrap { display: flex !important; width: 100%; height: 100%; min-width: 0; align-self: stretch; }
+  body:has(.commerce-admin) .adminx .topbar .actions > .adv-wrap > #advancedBtn { flex: 1 1 auto; width: 100%; height: 100%; margin: 0; }
 </style>
