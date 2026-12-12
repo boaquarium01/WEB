@@ -118,13 +118,13 @@ const images = [...new Set([
 		<section class="summary">
 			<h1>{product.name}</h1>
 			{/* 上架但禁售：只介紹商品，不顯示價格、庫存與購買區 */}
-			{!saleStopped && <p id="product-price" class="price">{priceRange}</p>}
+			{/* 沒有價格時不顯示「價格洽詢」這一行 */}
+			{!saleStopped && !inquiryOnly && <p id="product-price" class="price">{priceRange}</p>}
 			{inquiryOnly && hasNamedVariants && <div class="spec-summary spec-summary--static"><span class="spec-summary__rows">{product.specifications.map((specification) => <span class="spec-summary__row"><span class="spec-summary__label">{specification.name}</span><span class="spec-summary__values">{specification.options.map((option) => option.name).join('、')}</span></span>)}</span></div>}
 			{!saleStopped && !inquiryOnly && hasNamedVariants && <button type="button" class="spec-summary" data-open-spec aria-label="選擇規格"><span class="spec-summary__rows">{product.specifications.map((specification) => <span class="spec-summary__row"><span class="spec-summary__label">{specification.name}</span><span class="spec-summary__values">{specification.options.map((option) => option.name).join('、')}</span></span>)}</span><i class="fa-solid fa-chevron-right spec-summary__arrow" aria-hidden="true"></i></button>}
 			{!saleStopped && product.minimumPurchaseQuantity > 1 && <p class="minimum-purchase-hint">最低購買數量：{product.minimumPurchaseQuantity} 件</p>}
 			{!saleStopped && product.priceTiers.length > 0 && <p class="minimum-purchase-hint">多件優惠：{product.priceTiers.map((tier) => `${tier.minQuantity}${tier.maxQuantity ? `–${tier.maxQuantity}` : '+'} 件 NT$ ${tier.unitPrice}/件`).join('・')}</p>}
 			{!product.inStock && !saleStopped && !inquiryOnly && <p class="stock out" role="status">暫無庫存</p>}
-			{inquiryOnly && <div class="inquiry-box"><p>此商品價格與庫存請洽詢門市，暫不提供線上購買。</p><a class="inquiry-box__btn" href="https://lin.ee/nG8kcR2" target="_blank" rel="noopener"><i class="fa-brands fa-line" aria-hidden="true"></i>LINE 詢問價格</a></div>}
 
 			{
 				saleStopped ? null : defaultSkuId && product.skus.some((sku) => sku.sellingPrice > 0) ? (
@@ -192,13 +192,10 @@ const images = [...new Set([
 					<p class="product-body-empty">尚未填寫商品介紹。</p>
 				)
 			}
+			{/* 沒有價格的商品：LINE 詢問按鈕放在說明文字下方、提醒上方 */}
+			{inquiryOnly && <a class="inquiry-box__btn inquiry-cta" href="https://lin.ee/nG8kcR2" target="_blank" rel="noopener"><i class="fa-brands fa-line" aria-hidden="true"></i>LINE 詢問商品</a>}
 			{product.requiresManualConfirmation && <p class="ref-note">活體商品：需要人工確認。</p>}
 			<p class="ref-note">網站僅供參考，實際以門市與訂單確認為準。</p>
-			<div class="detail-back-actions">
-				<a href="/" class="btn-secondary"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i>首頁</a>
-				<a href="/products/1" class="btn-secondary"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i>全部</a>
-				{product.categorySlug && product.categoryLabel && <a href={`/products/1?category=${encodeURIComponent(product.categorySlug)}`} class="btn-secondary"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i>{product.categoryLabel}</a>}
-			</div>
 		</section>
 	</article>
 
@@ -553,7 +550,8 @@ const images = [...new Set([
 	.spec-summary--static { cursor: default; background: #f7faf8; }
 	.inquiry-box { display: grid; gap: .6rem; margin: .4rem 0 1rem; padding: .85rem 1rem; border: 1px solid var(--aq-line); border-radius: 12px; background: #f7faf8; }
 	.inquiry-box p { margin: 0; color: var(--aq-muted); font-size: .9rem; }
-	.inquiry-box__btn { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-height: 44px; border-radius: 12px; background: #06c755; color: #fff; font-weight: 750; text-decoration: none; }
+	.inquiry-cta { display: flex; width: 100%; max-width: 420px; margin: 1.1rem 0 .4rem; }
+.inquiry-box__btn { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-height: 44px; border-radius: 12px; background: #06c755; color: #fff; font-weight: 750; text-decoration: none; }
 	/* 加入購物車提示 */
 	:global(.cart-added-toast) { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); z-index: 80; display: flex; align-items: center; gap: .75rem; width: min(calc(100vw - 24px), 460px); padding: .7rem .75rem .7rem .95rem; border-radius: 14px; background: #1c3a3f; color: #fff; box-shadow: 0 12px 30px rgba(15, 35, 38, .28); opacity: 0; transform: translate(-50%, 12px); transition: opacity .2s ease, transform .2s ease; }
 	:global(.cart-added-toast.is-open) { opacity: 1; transform: translate(-50%, 0); }

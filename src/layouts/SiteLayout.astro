@@ -44,20 +44,28 @@ const accountLink = user ? { href: '/account', label: '會員中心' } : { href:
 				<a class="product-back" href={productBack.href} aria-label={`返回${productBack.href === '/' ? '首頁' : productBack.label}`} title={productBack.href === '/' ? '返回首頁' : productBack.href === '/cart' ? '返回購物車' : '返回上一頁'} onclick={productBack.href === '/' || productBack.href === '/cart' ? undefined : "if (history.length > 1 && document.referrer && new URL(document.referrer).origin === location.origin) { event.preventDefault(); history.back(); }"}>
 					<i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
 				</a>
+				<a class="product-home" href="/" aria-label="回首頁" title="回首頁"><i class="fa-solid fa-house" aria-hidden="true"></i></a>
 				<a href="/" class="product-brand">水博館水族</a>
 				<nav class="nav-desktop product-nav" aria-label="主要導覽">
-					<a href="/" aria-current={isCurrent('/') ? 'page' : undefined}>首頁</a>
-					{promoLinks.map((l) => <a href={l.href} aria-current={isCurrent(l.href) ? 'page' : undefined}>{l.label}</a>)}
-					<details class="nav-cat">
-						<summary class:list={{ 'is-current': currentPath.startsWith('/products') || currentPath.startsWith('/product/') }}>本店商品</summary>
-						<ul>
-							<li><a href="/products/1">全部商品</a></li>
-							{categories.map((c) => <li><a href={`/products/1?category=${encodeURIComponent(c.id)}`}>{c.label}</a></li>)}
-						</ul>
-					</details>
-					<a href="/cart" aria-current={isCurrent('/cart') ? 'page' : undefined}>購物車{cartCount > 0 ? `（${cartCount}）` : ''}</a>
-					<a href={accountLink.href} aria-current={currentPath.startsWith('/account') ? 'page' : undefined}>{accountLink.label}</a>
+					{/* 與首頁主選單完全相同（含滑過底線效果、本店商品下拉） */}
+					<ul class="nav-desktop-list">
+						<li><a href="/" class="nav-item nav-item--mark">首頁</a></li>
+						{promoTabs.map((tab) => <li><a href={`/promo/${tab.slug}`} class="nav-item nav-item--mark" aria-current={isCurrent(`/promo/${tab.slug}`) ? 'page' : undefined}>{tab.label}</a></li>)}
+						<li><a href="/#services" class="nav-item nav-item--mark">服務項目</a></li>
+						<li><a href="/#about" class="nav-item nav-item--mark">關於我們</a></li>
+						<li class="nav-categories">
+							<details>
+								<summary class="nav-item nav-item--summary">本店商品</summary>
+								<ul class="nav-categories-menu">
+									<li><a href="/products/1">全部商品</a></li>
+									{categories.length > 0 && <li class="nav-categories-menu-divider" aria-hidden="true"></li>}
+									{categories.map((c) => <li><a href={`/products/1?category=${encodeURIComponent(c.id)}`}>{c.label}</a></li>)}
+								</ul>
+							</details>
+						</li>
+					</ul>
 				</nav>
+				<a class="product-account" href={accountLink.href} aria-label={accountLink.label} title={accountLink.label}><i class="fa-regular fa-user" aria-hidden="true"></i></a>
 				<details class="mobile-menu">
 					<summary aria-label="開啟選單"><i class="fa-solid fa-bars" aria-hidden="true"></i></summary>
 					<nav class="mobile-menu-panel" aria-label="主要導覽">
@@ -284,11 +292,43 @@ const accountLink = user ? { href: '/account', label: '會員中心' } : { href:
 		border-top: 1px solid var(--aq-line);
 	}
 
+	.product-home, .product-account { display: none; }
 	@media (min-width: 900px) {
+		/* 電腦版內頁標題列：比照首頁（最寬 1200、主選單樣式、右側會員圓形圖示） */
 		.product-header-inner {
-			grid-template-columns: 40px auto 1fr;
-			column-gap: 0.75rem;
+			grid-template-columns: 40px 40px auto 1fr auto;
+			column-gap: 0.5rem;
+			max-width: 1200px;
 		}
+		.product-home { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 8px; color: #111; text-decoration: none; transition: background .15s, transform .2s; }
+		.product-home:hover { background: #f5f5f5; transform: translateY(-2px); }
+		.product-header-inner .product-brand { margin-left: .35rem; }
+		.product-nav { align-items: center; }
+		/* 文字大小與首頁一致（覆蓋內頁原本 .nav-desktop a 的字級） */
+		.product-nav .nav-item, .product-nav .nav-item--summary { font-size: 13px !important; letter-spacing: .06em !important; }
+		.product-nav .nav-categories-menu a { font-size: 13px !important; }
+		.product-header-inner .product-brand { font-weight: 700; font-size: 1.0625rem; letter-spacing: .14em; color: var(--aq-ink); transition: color .2s, opacity .2s; }
+		.product-header-inner .product-brand:hover { color: var(--aq-primary); opacity: .92; }
+		.nav-desktop-list { list-style: none; margin: 0; padding: 0; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 4px 2px; }
+		.nav-item { display: inline-flex; align-items: center; justify-content: center; padding: 9px 14px; border-radius: var(--aq-radius-sm); font-size: .8125rem; font-weight: 500; letter-spacing: .06em; color: var(--aq-muted); text-decoration: none; border: 1px solid transparent; transition: background .2s ease, color .2s ease, border-color .2s ease, box-shadow .2s ease; }
+		.nav-item:hover { background: var(--aq-primary-soft); color: var(--aq-ink); text-decoration: none; }
+		.nav-item:focus-visible { outline: 2px solid var(--aq-primary); outline-offset: 2px; }
+		.nav-item--mark { position: relative; }
+		.nav-item--mark::after { content: ''; position: absolute; left: 50%; bottom: 5px; width: 0; height: 2px; border-radius: 999px; background: linear-gradient(90deg, transparent, var(--aq-primary), transparent); transform: translateX(-50%); transition: width .28s cubic-bezier(.22,1,.36,1), opacity .2s ease; opacity: 0; pointer-events: none; }
+		.nav-item--mark:hover::after, .nav-item--mark:focus-visible::after { width: 72%; opacity: 1; }
+		.nav-item--summary { list-style: none; cursor: pointer; user-select: none; gap: 6px; }
+		.nav-item--summary::-webkit-details-marker { display: none; }
+		.nav-item--summary::after { content: ''; display: inline-block; width: 0; height: 0; margin-left: 2px; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid currentColor; opacity: .45; transition: opacity .15s ease, transform .15s ease; }
+		.nav-categories details[open] .nav-item--summary::after { transform: rotate(180deg); opacity: .65; }
+		.nav-categories details[open] .nav-item--summary, .nav-item--summary:hover { color: var(--aq-ink); }
+		.nav-categories, .nav-categories details { position: relative; }
+		.nav-categories-menu { position: absolute; top: calc(100% + 12px); right: 0; left: auto; min-width: 200px; padding: 6px; margin: 0; list-style: none; display: grid; gap: 2px; background: rgba(255,255,255,.98); border: 1px solid var(--aq-line); border-radius: var(--aq-radius); box-shadow: 0 4px 6px rgba(0,0,0,.03), 0 16px 40px rgba(0,0,0,.1); z-index: 120; }
+		.nav-categories-menu a { display: block; padding: 10px 12px; border-radius: var(--aq-radius-sm); white-space: nowrap; font-size: .8125rem; font-weight: 500; letter-spacing: .04em; color: var(--aq-muted); text-decoration: none; transition: background .15s ease, color .15s ease; }
+		.nav-categories-menu a:hover { background: var(--aq-primary-soft); color: var(--aq-ink); text-decoration: none; }
+		.nav-categories-menu li:first-child a { font-weight: 600; letter-spacing: .05em; }
+		.nav-categories-menu-divider { height: 1px; margin: 6px 10px; padding: 0; background: var(--aq-line); list-style: none; }
+		.product-account { display: inline-grid; place-items: center; width: 42px; height: 42px; margin-left: .5rem; border: 1px solid var(--aq-line); border-radius: 50%; background: rgba(255,255,255,.82); color: var(--aq-ink); font-size: 1rem; text-decoration: none; transition: border-color .18s, transform .18s; }
+		.product-account:hover { transform: translateY(-1px); border-color: var(--aq-primary); }
 
 		.product-header-inner .product-brand {
 			justify-self: start;
