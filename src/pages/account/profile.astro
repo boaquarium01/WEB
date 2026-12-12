@@ -4,6 +4,7 @@ import {
 	ensureCustomerForUser,
 	updateCustomerProfile,
 } from '../../lib/services/customer';
+import { birthdayMax, formatBirthday } from '../../lib/services/birthday';
 
 export const prerender = false;
 
@@ -18,6 +19,7 @@ if (Astro.request.method === 'POST') {
 			displayName: String(form.get('displayName') ?? ''),
 			phone: String(form.get('phone') ?? ''),
 			bankAccountLastFive: String(form.get('bankAccountLastFive') ?? ''),
+			...(form.has('birthday') ? { birthday: String(form.get('birthday') ?? '') } : {}),
 		});
 		message = '資料已更新';
 	} catch (e) {
@@ -41,6 +43,19 @@ const customer = await ensureCustomerForUser(user.id, user.name);
 			手機
 			<input type="tel" name="phone" value={customer.phone ?? ''} placeholder="09xxxxxxxx" />
 		</label>
+		{customer.birthday ? (
+			<div class="birthday-locked">
+				<span class="field-label">生日</span>
+				<p><i class="fa-solid fa-cake-candles" aria-hidden="true"></i>{formatBirthday(customer.birthday)}<i class="fa-solid fa-lock lock" aria-label="已鎖定"></i></p>
+				<small>生日填寫後無法自行修改，如需更正請聯絡店家。</small>
+			</div>
+		) : (
+			<label>
+				生日（選填）
+				<input type="date" name="birthday" min="1900-01-01" max={birthdayMax()} />
+				<small>儲存後無法自行修改，請確認正確。</small>
+			</label>
+		)}
 		<label>
 			帳號末五碼
 			<input type="text" name="bankAccountLastFive" value={customer.bankAccountLastFive ?? ''} inputmode="numeric" pattern="[0-9]{5}" maxlength="5" minlength="5" placeholder="例如：12345" autocomplete="off" />
@@ -54,6 +69,9 @@ const customer = await ensureCustomerForUser(user.id, user.name);
 <style>
 	.account-created, small { color: var(--aq-muted); font-size:.88rem; }
 	.account-created { margin: .75rem 0 0; }
+	.birthday-locked { display: grid; gap: .4rem; }
+	.birthday-locked p { display: flex; align-items: center; gap: .5rem; margin: 0; padding: .7rem .8rem; border: 1px dashed var(--line, #dfe5e1); border-radius: .5rem; background: #f7faf8; }
+	.birthday-locked .lock { margin-left: auto; color: var(--aq-muted); font-size: .85rem; }
 	.form { display: grid; gap: 1rem; margin: 1.5rem 0; }
 	label { display: grid; gap: 0.4rem; }
 	input { padding: 0.7rem 0.8rem; border-radius: 0.5rem; border: 1px solid var(--line); background: #fff; color: var(--ink); }

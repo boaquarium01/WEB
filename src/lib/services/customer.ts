@@ -1,3 +1,4 @@
+import { normalizeBirthday } from './birthday';
 import { and, eq, ne } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import { customers, user } from '../db/schema';
@@ -76,8 +77,10 @@ export async function getCustomerByUserId(
 
 export async function updateCustomerProfile(
 	userId: string,
-	input: { displayName?: string; phone?: string; contactEmail?: string; bankAccountLastFive?: string },
+	input: { displayName?: string; phone?: string; contactEmail?: string; bankAccountLastFive?: string; birthday?: string },
 ): Promise<Customer> {
+	// 生日：會員只能填一次，已填過就不再接受修改（由店家在後台改）
+	const birthdayInput = input.birthday !== undefined ? normalizeBirthday(input.birthday) : undefined;
 	const bankAccountLastFive = input.bankAccountLastFive?.trim() ?? '';
 	if (bankAccountLastFive && !/^\d{5}$/.test(bankAccountLastFive)) {
 		throw new Error('常用轉帳帳號末五碼請輸入 5 位數字');
@@ -108,6 +111,7 @@ export async function updateCustomerProfile(
 				input.bankAccountLastFive !== undefined
 					? bankAccountLastFive || null
 					: customer.bankAccountLastFive,
+			birthday: customer.birthday ?? birthdayInput ?? null,
 			updatedAt: new Date(),
 		})
 		.where(eq(customers.id, customer.id))

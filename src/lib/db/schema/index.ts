@@ -12,6 +12,7 @@ import {
 	uniqueIndex,
 	uuid,
 	index,
+	date,
 } from 'drizzle-orm/pg-core';
 import { relations, sql } from 'drizzle-orm';
 
@@ -167,6 +168,8 @@ export const customers = pgTable(
 		phone: text('phone'),
 		contactEmail: text('contact_email'),
 		bankAccountLastFive: text('bank_account_last_five'),
+		/** 生日（YYYY-MM-DD）：會員填一次後鎖定，之後只有店家能改；未來生日禮用 */
+		birthday: date('birthday', { mode: 'string' }),
 		note: text('note'),
 		termsAcceptedAt: timestamp('terms_accepted_at', { withTimezone: true }),
 		onboardingCompleted: boolean('onboarding_completed').notNull().default(true),

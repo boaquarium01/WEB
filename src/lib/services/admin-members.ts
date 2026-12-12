@@ -1,9 +1,10 @@
+import { normalizeBirthday } from './birthday';
 import { and, desc, eq, ilike, ne, or, sql } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import { account, addresses, customers, orders as orderTable, user } from '../db/schema';
 import { listAdminOrders } from './admin-orders';
 
-export async function listAdminMembers(query = '') {
+export async function listAdminMembers(query = '', birthdayMonth?: number) {
 	const db = getDb();
 	const term = query.trim();
 	const rows = await db
@@ -14,10 +15,11 @@ export async function listAdminMembers(query = '') {
 			emailVerified: user.emailVerified,
 			createdAt: user.createdAt,
 			phone: customers.phone,
+			birthday: customers.birthday,
 		})
 		.from(user)
 		.leftJoin(customers, eq(customers.userId, user.id))
-		.where(term ? or(ilike(user.name, `%${term}%`), ilike(user.email, `%${term}%`), ilike(customers.phone, `%${term}%`)) : undefined)
+		.where(birthdayMonth ? and(sql`extract(month from ${customers.birthday}) = ${birthdayMonth}`, term ? or(ilike(user.name, `%${term}%`), ilike(user.email, `%${term}%`), ilike(customers.phone, `%${term}%`)) : undefined) : term ? or(ilike(user.name, `%${term}%`), ilike(user.email, `%${term}%`), ilike(customers.phone, `%${term}%`)) : undefined)
 		.orderBy(desc(user.createdAt))
 		.limit(500);
 	return rows;
@@ -37,6 +39,7 @@ export async function getAdminMember(userId: string) {
 			displayName: customers.displayName,
 			phone: customers.phone,
 			bankAccountLastFive: customers.bankAccountLastFive,
+			birthday: customers.birthday,
 			note: customers.note,
 			customerCreatedAt: customers.createdAt,
 			customerUpdatedAt: customers.updatedAt,
@@ -78,7 +81,9 @@ export async function updateAdminMember(input: {
 	displayName: string;
 	phone: string;
 	bankAccountLastFive: string;
+	birthday?: string;
 }) {
+	const birthday = input.birthday !== undefined ? normalizeBirthday(input.birthday) : undefined;
 	const name = input.name.trim();
 	const email = input.email.trim().toLowerCase();
 	const phone = input.phone.trim();
@@ -102,6 +107,7 @@ export async function updateAdminMember(input: {
 			displayName: input.displayName.trim() || null,
 			phone: phone || null,
 			bankAccountLastFive: bankAccountLastFive || null,
+			...(birthday !== undefined ? { birthday } : {}),
 			updatedAt: new Date(),
 		}).where(eq(customers.userId, input.userId));
 	});
