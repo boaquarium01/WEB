@@ -2,7 +2,7 @@
 import AccountLayout from '../../layouts/AccountLayout.astro';
 import { getCustomerByUserId } from '../../lib/services/customer';
 import { safeLocalRedirect } from '../../lib/auth/policies.js';
-import { birthdayMax } from '../../lib/services/birthday';
+import { birthdayMax, formatBirthday } from '../../lib/services/birthday';
 export const prerender = false;
 const user = Astro.locals.user!;
 const customer = await getCustomerByUserId(user.id);
@@ -10,29 +10,84 @@ const needsTerms = !customer?.termsAcceptedAt;
 const safeNext = safeLocalRedirect(Astro.url.searchParams.get('next'), Astro.url.origin);
 if (customer?.onboardingCompleted) return Astro.redirect(safeNext);
 ---
-<AccountLayout title="補充會員資料｜水博館水族">
-	<h1>完成會員資料</h1>
-	<p class="lead">為了訂單聯絡與配送，請補上可聯絡資料。</p>
-	<form id="complete-form" class="form" data-next={safeNext}>
-		<label>姓名<input name="displayName" required autocomplete="name" value={customer?.displayName || user.name} /></label>
-		<label>手機<input name="phone" required autocomplete="tel" inputmode="tel" value={customer?.phone || ''} /></label>
-		<label>生日（選填）<input name="birthday" type="date" min="1900-01-01" max={birthdayMax()} value={customer?.birthday || ''} /><small class="hint">儲存後無法自行修改，請確認正確。</small></label>
-		<label>聯絡 Email（選填）<input name="contactEmail" type="email" autocomplete="email" value={customer?.contactEmail || ''} /></label>
-		{needsTerms && <label class="terms"><input type="checkbox" name="acceptedTerms" required />我已閱讀並同意<a href="/shopping-guide" target="_blank" rel="noreferrer">服務條款</a>與<a href="/privacy" target="_blank" rel="noreferrer">隱私權政策</a></label>}
-		<button type="submit">儲存並繼續</button>
+<AccountLayout title="完成會員資料｜水博館水族">
+	<div class="cp-head">
+		<span class="cp-step">最後一步</span>
+		<h1>完成會員資料</h1>
+		<p class="lead">填好聯絡方式，訂單與出貨通知才能順利送達。</p>
+	</div>
+	<form id="complete-form" class="form cp-form" data-next={safeNext} novalidate>
+		<fieldset class="cp-group">
+			<legend><i class="fa-solid fa-user" aria-hidden="true"></i>聯絡資料<span class="req">必填</span></legend>
+			<label>姓名<input name="displayName" required autocomplete="name" value={customer?.displayName || user.name} /></label>
+			<label>手機<input name="phone" required autocomplete="tel" inputmode="tel" maxlength="12" placeholder="0912345678" value={customer?.phone || ''} /></label>
+		</fieldset>
+
+		<fieldset class="cp-group">
+			<legend><i class="fa-solid fa-sliders" aria-hidden="true"></i>其他資料<span class="opt">選填</span></legend>
+			{customer?.birthday ? (
+				<div class="cp-locked"><span>生日</span><p><i class="fa-solid fa-cake-candles" aria-hidden="true"></i>{formatBirthday(customer.birthday)}<i class="fa-solid fa-lock lock" aria-label="已鎖定"></i></p></div>
+			) : (
+				<label>生日
+					<input name="birthday" type="date" min="1900-01-01" max={birthdayMax()} />
+					<small class="hint"><i class="fa-solid fa-circle-info" aria-hidden="true"></i>儲存後無法自行修改，請確認正確。</small>
+				</label>
+			)}
+			<label>轉帳帳號末五碼
+				<input name="bankAccountLastFive" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="例如 12345" autocomplete="off" value={customer?.bankAccountLastFive || ''} />
+				<small class="hint"><i class="fa-solid fa-circle-info" aria-hidden="true"></i>下單後自動帶入，方便我們核對轉帳。</small>
+			</label>
+			<label>聯絡 Email<input name="contactEmail" type="email" autocomplete="email" placeholder="name@example.com" value={customer?.contactEmail || ''} /></label>
+		</fieldset>
+
+		{needsTerms && <label class="terms"><input type="checkbox" name="acceptedTerms" required /><span>我已閱讀並同意<a href="/shopping-guide" target="_blank" rel="noreferrer">服務條款</a>與<a href="/privacy" target="_blank" rel="noreferrer">隱私權政策</a></span></label>}
+		<p id="complete-status" class="cp-error" role="alert" hidden></p>
+		<button type="submit" class="cp-submit">儲存並繼續<i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
 	</form>
-	<p id="complete-status" class="status" role="status" aria-live="polite"></p>
 </AccountLayout>
 <script>
-	const form = document.getElementById('complete-form');
+	const form = document.getElementById('complete-form') as HTMLFormElement | null;
 	const status = document.getElementById('complete-status');
 	const safeNext = form?.dataset.next || '/account';
+	const showError = (text: string) => { if (status) { status.textContent = text; status.hidden = false; } };
 	form?.addEventListener('submit', async (event) => {
 		event.preventDefault();
+		if (!form.reportValidity()) return;
 		const data = new FormData(form);
-		const response = await fetch('/api/account/profile', { method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify({displayName:data.get('displayName'),phone:data.get('phone'),contactEmail:data.get('contactEmail'),birthday:data.get('birthday')||undefined,acceptedTerms:data.get('acceptedTerms')==='on',completeOnboarding:true}) });
-		if (!response.ok) { const result=await response.json().catch(()=>({})); status.textContent=result.error || '儲存失敗，請再試一次。'; return; }
+		const lastFive = String(data.get('bankAccountLastFive') ?? '').trim();
+		if (lastFive && !/^\d{5}$/.test(lastFive)) { showError('轉帳帳號末五碼請輸入 5 位數字'); return; }
+		const button = form.querySelector<HTMLButtonElement>('.cp-submit');
+		if (button) button.disabled = true;
+		const response = await fetch('/api/account/profile', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ displayName: data.get('displayName'), phone: data.get('phone'), contactEmail: data.get('contactEmail'), birthday: data.get('birthday') || undefined, bankAccountLastFive: lastFive, acceptedTerms: data.get('acceptedTerms') === 'on', completeOnboarding: true }) });
+		if (!response.ok) {
+			const result = await response.json().catch(() => ({}));
+			showError(result.error || '儲存失敗，請再試一次。');
+			if (button) button.disabled = false;
+			return;
+		}
 		window.location.assign(safeNext);
 	});
 </script>
-<style>.hint{color:var(--aq-muted);font-size:.8rem;font-weight:400}.terms{display:flex!important;align-items:center;gap:.45rem}.terms input{width:1rem;height:1rem}.status{min-height:1.4rem}</style>
+<style>
+	.cp-head { margin-bottom: .4rem; }
+	.cp-step { display: inline-block; margin-bottom: .5rem; padding: .2rem .65rem; border-radius: 999px; background: #e9f4f0; color: var(--aq-primary-dark); font-size: .75rem; font-weight: 800; }
+	.cp-head .lead { margin-bottom: .6rem; }
+	.cp-form { gap: .9rem; }
+	.cp-group { display: grid; gap: .85rem; min-width: 0; margin: 0; padding: 1rem; border: 1px solid #e6ebe8; border-radius: 16px; background: #fbfcfb; }
+	.cp-group legend { display: flex; align-items: center; gap: .45rem; padding: 0 .35rem; color: var(--aq-ink); font-size: .92rem; font-weight: 800; }
+	.cp-group legend i { color: var(--aq-primary); font-size: .85rem; }
+	.cp-group legend .req, .cp-group legend .opt { padding: .1rem .5rem; border-radius: 999px; font-size: .7rem; font-weight: 750; }
+	.cp-group legend .req { background: #fff1e6; color: #b4500e; }
+	.cp-group legend .opt { background: #eef2f0; color: #6b7a75; }
+	.hint { display: flex; align-items: flex-start; gap: .35rem; color: var(--aq-muted); font-size: .78rem; font-weight: 400; line-height: 1.5; }
+	.hint i { margin-top: .2rem; font-size: .72rem; }
+	.cp-locked { display: grid; gap: .42rem; color: #3d4945; font-size: .9rem; font-weight: 650; }
+	.cp-locked p { display: flex; align-items: center; gap: .5rem; margin: 0; padding: .7rem .85rem; border: 1px dashed #d6dfda; border-radius: 12px; background: #fff; font-weight: 600; }
+	.cp-locked .lock { margin-left: auto; color: var(--aq-muted); font-size: .8rem; }
+	.terms { display: flex !important; align-items: flex-start; gap: .55rem; font-weight: 500 !important; line-height: 1.5; }
+	.terms input { flex: none; width: 1.1rem; height: 1.1rem; margin-top: .15rem; accent-color: var(--aq-primary); }
+	.cp-error { margin: 0; padding: .65rem .85rem; border: 1px solid #f3ceca; border-radius: 12px; background: #fff4f2; color: #a63228; font-size: .88rem; }
+	.cp-submit { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; width: 100%; min-height: 50px !important; font-size: 1rem; }
+	.cp-submit:disabled { opacity: .7; cursor: wait; }
+	@media (max-width: 560px) { .cp-group { padding: .85rem; } }
+</style>

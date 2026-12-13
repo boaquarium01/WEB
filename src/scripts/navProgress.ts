@@ -50,6 +50,7 @@ export function initNavProgress(): void {
 		if (!(a instanceof HTMLAnchorElement)) return;
 		if (!isNavigation(a, event)) return;
 		start();
+		if (a.classList.contains('cart-float')) a.classList.add('is-loading');
 	});
 	document.addEventListener('submit', (event) => {
 		if (event.defaultPrevented) return;
@@ -58,6 +59,6 @@ export function initNavProgress(): void {
 		// 由程式攔截處理（fetch）的表單不顯示；一般送出才顯示
 		window.setTimeout(() => { if (!event.defaultPrevented) start(); }, 0);
 	});
-	window.addEventListener('pageshow', done);
+	window.addEventListener('pageshow', () => { done(); document.querySelectorAll('.cart-float.is-loading').forEach((el) => el.classList.remove('is-loading')); });
 	window.addEventListener('pagehide', () => window.clearTimeout(safetyTimer));
 }

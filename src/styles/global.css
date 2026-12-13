@@ -234,7 +234,7 @@ button.btn-secondary {
 }
 
 /* ── 換頁進度條（scripts/navProgress.ts）：點下連結立刻出現 ── */
-.nav-progress { position: fixed; top: 0; left: 0; z-index: 2147483000; width: 100%; height: 3px; pointer-events: none; opacity: 0; transform: scaleX(0); transform-origin: left; background: linear-gradient(90deg, #14b8a6, #0f766e); box-shadow: 0 0 8px rgba(20, 184, 166, .6); }
+.nav-progress { position: fixed; top: env(safe-area-inset-top, 0px); left: 0; z-index: 2147483000; width: 100%; height: 4px; pointer-events: none; opacity: 0; transform: scaleX(0); transform-origin: left; background: linear-gradient(90deg, #14b8a6, #0f766e); box-shadow: 0 0 8px rgba(20, 184, 166, .6); }
 .nav-progress.is-active { opacity: 1; animation: nav-progress-run 8s cubic-bezier(.08, .7, .2, 1) forwards; }
 .nav-progress.is-done { transform: scaleX(1) !important; opacity: 0; transition: opacity .25s ease .05s; animation: none; }
 @keyframes nav-progress-run { 0% { transform: scaleX(0); } 12% { transform: scaleX(.35); } 40% { transform: scaleX(.65); } 100% { transform: scaleX(.92); } }
@@ -248,3 +248,8 @@ html[aria-busy='true'] body { cursor: progress; }
   .nav-progress.is-active { animation: none; transform: scaleX(.6); }
   .cart-float:active, .line-float:active { transform: none; }
 }
+
+/* 點右下購物車：按鈕本身也顯示載入中（轉圈），不只頂部進度條 */
+.cart-float.is-loading > *{opacity:0}
+.cart-float.is-loading::after{content:"";position:absolute;inset:0;margin:auto;width:20px;height:20px;border:2.5px solid rgba(255,255,255,.45);border-top-color:#fff;border-radius:50%;animation:cart-float-spin .7s linear infinite}
+@keyframes cart-float-spin{to{transform:rotate(360deg)}}

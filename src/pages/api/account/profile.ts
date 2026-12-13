@@ -36,6 +36,7 @@ export const PATCH: APIRoute = async (context) => {
 	let phone: string | undefined;
 	let contactEmail: string | undefined;
 	let birthday: string | undefined;
+	let bankAccountLastFive: string | undefined;
 	let acceptedTerms = false;
 	let completeOnboarding = false;
 
@@ -45,6 +46,7 @@ export const PATCH: APIRoute = async (context) => {
 			phone?: string;
 			contactEmail?: string;
 			birthday?: string;
+			bankAccountLastFive?: string;
 			acceptedTerms?: boolean;
 			completeOnboarding?: boolean;
 		};
@@ -52,6 +54,7 @@ export const PATCH: APIRoute = async (context) => {
 		phone = body.phone;
 		contactEmail = body.contactEmail;
 		birthday = typeof body.birthday === 'string' ? body.birthday : undefined;
+		bankAccountLastFive = typeof body.bankAccountLastFive === 'string' ? body.bankAccountLastFive : undefined;
 		acceptedTerms = body.acceptedTerms === true;
 		completeOnboarding = body.completeOnboarding === true;
 	} catch {
@@ -64,6 +67,7 @@ export const PATCH: APIRoute = async (context) => {
 			phone,
 			contactEmail,
 			birthday,
+			bankAccountLastFive,
 		});
 		const current = await getCustomerByUserId(user.id);
 		if (completeOnboarding) {

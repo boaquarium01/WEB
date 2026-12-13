@@ -243,7 +243,8 @@ const MAP_EMBED_URL =
           {promoTabs.map((tab, index) => (
             <a
               href={`/promo/${tab.slug}`}
-              class:list={['home-promo-link group rounded-2xl border border-[var(--aq-line)] bg-white/80 p-4 shadow-[0_10px_30px_rgba(26,34,33,0.06)] backdrop-blur transition hover:-translate-y-0.5 hover:shadow-[0_16px_42px_rgba(26,34,33,0.1)]', { 'col-span-2': index === 0 && promoTabs.length === 3 }]}
+              style={`--reveal-delay: ${Math.min(index, 3) * 90}ms`}
+              class:list={['home-promo-link reveal-on-scroll group rounded-2xl border border-[var(--aq-line)] bg-white/80 p-4 shadow-[0_10px_30px_rgba(26,34,33,0.06)] backdrop-blur transition hover:-translate-y-0.5 hover:shadow-[0_16px_42px_rgba(26,34,33,0.1)]', { 'col-span-2': index === 0 && promoTabs.length === 3 }]}
             >
               {promoTabs.length === 1 ? (
                 <div class="promo-single">
@@ -283,6 +284,101 @@ const MAP_EMBED_URL =
               <p>{service.desc}</p>
             </div>
           ))}
+        </div>
+      </section>
+
+      <!-- 顧客評價（手選自 Google 商家頁五星評價；電腦版兩排反向捲動，手機合成一排） -->
+      <section id="reviews" class="section home-section wrap" aria-labelledby="reviews-title">
+        <div class="reviews-bubbles" aria-hidden="true"><span style="--bx:6%; --bs:10px; --bd:11s; --bl:0s"></span><span style="--bx:18%; --bs:6px; --bd:14s; --bl:-5s"></span><span style="--bx:33%; --bs:14px; --bd:9s; --bl:-2s"></span><span style="--bx:52%; --bs:8px; --bd:16s; --bl:-8s"></span><span style="--bx:68%; --bs:12px; --bd:12s; --bl:-4s"></span><span style="--bx:81%; --bs:7px; --bd:15s; --bl:-10s"></span><span style="--bx:93%; --bs:9px; --bd:10s; --bl:-6s"></span></div>
+        <h2 id="reviews-title" class="home-section-title reveal-on-scroll">顧客評價</h2>
+        <a class="reviews-score reveal-on-scroll reveal-on-scroll--delay-sm" href="https://www.google.com/maps/place/?q=place_id:ChIJdScIqckjaDQRG4gf8MJKl0Y" target="_blank" rel="noopener" aria-label="Google 評價 4.7 顆星，577 則以上，看全部">
+          <span class="reviews-score__num">4.7</span>
+          <span class="reviews-score__stars" aria-hidden="true">★★★★★</span>
+          <span class="reviews-score__meta">· 577+ 則 Google 評價</span>
+        </a>
+        <div class="reviews-track" data-reviews-track data-dir="1">
+          <figure class="review-card review-card--reveal review-card--l" style="--reveal-delay: 0ms; --av-h: 168">
+            <div class="review-stars" aria-label="5 顆星">★★★★★</div>
+            <blockquote><mark>新手友善</mark>的店家，很細心耐心的解答，魚也非常活潑健康。</blockquote>
+            <figcaption><span class="review-avatar" aria-hidden="true">G</span><span class="review-name">GG LIAO</span><span class="review-when">1 週前・Google</span></figcaption>
+          </figure>
+          <figure class="review-card review-card--reveal review-card--s" style="--reveal-delay: 90ms; --av-h: 24">
+            <div class="review-stars" aria-label="5 顆星">★★★★★</div>
+            <blockquote>原本差點放棄養魚，老闆耐心詢問我們之前的養法，提供關鍵的改善方式，讓我們<mark>更有把魚養好的信心</mark>了。</blockquote>
+            <figcaption><span class="review-avatar" aria-hidden="true">朱</span><span class="review-name">朱小朱</span><span class="review-when">1 個月前・Google</span></figcaption>
+          </figure>
+          <figure class="review-card review-card--reveal review-card--m" style="--reveal-delay: 180ms; --av-h: 200">
+            <div class="review-stars" aria-label="5 顆星">★★★★★</div>
+            <blockquote>飼養水龜新手到店購置設備，<mark>商品齊全</mark>、店員說明非常細心！附近就有停車場也很方便。</blockquote>
+            <figcaption><span class="review-avatar" aria-hidden="true">M</span><span class="review-name">Miles chien</span><span class="review-when">1 個月前・Google</span></figcaption>
+          </figure>
+          <figure class="review-card review-card--reveal review-card--s" style="--reveal-delay: 270ms; --av-h: 340">
+            <div class="review-stars" aria-label="5 顆星">★★★★★</div>
+            <blockquote>家裡的魚生病了，老闆非常用心解說水質問題，照著做之後<mark>魚都康復了</mark>！</blockquote>
+            <figcaption><span class="review-avatar" aria-hidden="true">C</span><span class="review-name">Catherine Jhang</span><span class="review-when">5 個月前・Google</span></figcaption>
+          </figure>
+          <figure class="review-card review-card--reveal review-card--l" style="--reveal-delay: 0ms; --av-h: 90">
+            <div class="review-stars" aria-label="5 顆星">★★★★★</div>
+            <blockquote>剛買的鬥魚不吃飯、只躲在底部，經老闆耐心指導後終於願意吃飼料了，<mark>下次買魚依然是我的首選</mark>。</blockquote>
+            <figcaption><span class="review-avatar" aria-hidden="true">林</span><span class="review-name">林志鴻</span><span class="review-when">7 個月前・Google</span></figcaption>
+          </figure>
+          <figure class="review-card review-card--reveal review-card--m" style="--reveal-delay: 90ms; --av-h: 265">
+            <div class="review-stars" aria-label="5 顆星">★★★★★</div>
+            <blockquote><mark>專業又實惠</mark>的水族店，店員都會交代清楚照料方法或添加劑量，也可以訂製造景。</blockquote>
+            <figcaption><span class="review-avatar" aria-hidden="true">黃</span><span class="review-name">黃柏維</span><span class="review-when">10 個月前・Google</span></figcaption>
+          </figure>
+          <figure class="review-card review-card--reveal review-card--s" style="--reveal-delay: 180ms; --av-h: 45">
+            <div class="review-stars" aria-label="5 顆星">★★★★★</div>
+            <blockquote>專業、<mark>不亂推銷</mark>、會根據需要詳細解答，水草買回去也沒爛黃，魚隻也都很健康。</blockquote>
+            <figcaption><span class="review-avatar" aria-hidden="true">游</span><span class="review-name">游宏恩</span><span class="review-when">2 年前・Google</span></figcaption>
+          </figure>
+          <figure class="review-card review-card--reveal review-card--m" style="--reveal-delay: 270ms; --av-h: 190">
+            <div class="review-stars" aria-label="5 顆星">★★★★★</div>
+            <blockquote>我們家魚缸本來死的死、爛的爛，店員耐心教照顧方式和換水步驟，半年來<mark>直接爆缸</mark>！</blockquote>
+            <figcaption><span class="review-avatar" aria-hidden="true">楊</span><span class="review-name">楊凱琳</span><span class="review-when">2 年前・Google</span></figcaption>
+          </figure>
+        </div>
+        <div class="reviews-track reviews-track--b" data-reviews-track data-dir="-1">
+          <figure class="review-card review-card--reveal review-card--s" style="--reveal-delay: 0ms; --av-h: 168">
+            <div class="review-stars" aria-label="5 顆星">★★★★★</div>
+            <blockquote>第一次養魚，老闆有耐心介紹設備及注意事項，<mark>店內商品魚隻齊全</mark>，感謝老闆。</blockquote>
+            <figcaption><span class="review-avatar" aria-hidden="true">黑</span><span class="review-name">黑狗</span><span class="review-when">1 個月前・Google</span></figcaption>
+          </figure>
+          <figure class="review-card review-card--reveal review-card--l" style="--reveal-delay: 90ms; --av-h: 24">
+            <div class="review-stars" aria-label="5 顆星">★★★★★</div>
+            <blockquote>老闆娘熱情仔細介紹！新手小白可以學到很多養魚知識！<mark>價錢公道</mark>！超推薦！</blockquote>
+            <figcaption><span class="review-avatar" aria-hidden="true">C</span><span class="review-name">Chu Neil</span><span class="review-when">3 個月前・Google</span></figcaption>
+          </figure>
+          <figure class="review-card review-card--reveal review-card--m" style="--reveal-delay: 180ms; --av-h: 200">
+            <div class="review-stars" aria-label="5 顆星">★★★★★</div>
+            <blockquote>魚超可愛，<mark>都是健康的</mark>，養了一段時間才上來評論，老闆娘也很細心。</blockquote>
+            <figcaption><span class="review-avatar" aria-hidden="true">T</span><span class="review-name">Tammy</span><span class="review-when">5 個月前・Google</span></figcaption>
+          </figure>
+          <figure class="review-card review-card--reveal review-card--s" style="--reveal-delay: 270ms; --av-h: 340">
+            <div class="review-stars" aria-label="5 顆星">★★★★★</div>
+            <blockquote><mark>店裡乾淨明亮沒有異味</mark>，魚都照顧的很好，店員態度親切，用品齊全。</blockquote>
+            <figcaption><span class="review-avatar" aria-hidden="true">游</span><span class="review-name">游婷茹</span><span class="review-when">6 個月前・Google</span></figcaption>
+          </figure>
+          <figure class="review-card review-card--reveal review-card--m" style="--reveal-delay: 0ms; --av-h: 90">
+            <div class="review-stars" aria-label="5 顆星">★★★★★</div>
+            <blockquote>服務人員超級好，會用心介紹商品，並且<mark>告知養魚會遇到的困難與如何解決</mark>，給一個超讚！</blockquote>
+            <figcaption><span class="review-avatar" aria-hidden="true">B</span><span class="review-name">Brian Chen</span><span class="review-when">7 個月前・Google</span></figcaption>
+          </figure>
+          <figure class="review-card review-card--reveal review-card--l" style="--reveal-delay: 90ms; --av-h: 265">
+            <div class="review-stars" aria-label="5 顆星">★★★★★</div>
+            <blockquote>老闆很專業耐心的分享養蝦的知識和注意事項！<mark>米蝦們都很健康</mark>！</blockquote>
+            <figcaption><span class="review-avatar" aria-hidden="true">J</span><span class="review-name">Jennifer</span><span class="review-when">9 個月前・Google</span></figcaption>
+          </figure>
+          <figure class="review-card review-card--reveal review-card--s" style="--reveal-delay: 180ms; --av-h: 45">
+            <div class="review-stars" aria-label="5 顆星">★★★★★</div>
+            <blockquote>耐心解說養魚知識，還<mark>在產品上標記用量及用法</mark>，完全沒有不耐煩，因為他們真的很專業！</blockquote>
+            <figcaption><span class="review-avatar" aria-hidden="true">林</span><span class="review-name">林柔安</span><span class="review-when">2 年前・Google</span></figcaption>
+          </figure>
+          <figure class="review-card review-card--reveal review-card--m" style="--reveal-delay: 270ms; --av-h: 190">
+            <div class="review-stars" aria-label="5 顆星">★★★★★</div>
+            <blockquote>短髮姐姐人超好，<mark>陪我們講解了兩個多小時</mark>，東西也不貴，推薦大家來看魚～</blockquote>
+            <figcaption><span class="review-avatar" aria-hidden="true">葉</span><span class="review-name">葉卉珊</span><span class="review-when">2 年前・Google</span></figcaption>
+          </figure>
         </div>
       </section>
 
@@ -399,6 +495,56 @@ const MAP_EMBED_URL =
   </div>
 
   <script>
+    /* 評價：手機把第二排併到第一排；每排複製一份做無縫循環，慢速自動橫向捲動（第二排反向）；操作時暫停，3 秒後繼續 */
+    {
+      const tracks = [...document.querySelectorAll<HTMLElement>('[data-reviews-track]')];
+      if (tracks.length && matchMedia('(max-width: 639px)').matches && tracks[1]) {
+        [...tracks[1].children].forEach((el) => tracks[0].appendChild(el));
+        tracks[1].remove(); tracks.length = 1;
+      }
+      const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const show = (tr: HTMLElement) => tr.classList.add('is-revealed');
+      tracks.forEach((tr) => {
+        if (reduced || !('IntersectionObserver' in window)) show(tr);
+        else { const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { show(tr); io.disconnect(); } }, { rootMargin: '0px 0px -7% 0px', threshold: 0.14 }); io.observe(tr); }
+        if (reduced) return;
+        [...tr.children].forEach((el) => { const c = el.cloneNode(true) as HTMLElement; c.setAttribute('aria-hidden', 'true'); tr.appendChild(c); });
+        const dir = Number(tr.dataset.dir) || 1;
+        const speed = dir > 0 ? 0.025 : 0.02;
+        let paused = false; let resumeT = 0; let last = 0;
+        let pos = dir > 0 ? 0 : tr.scrollWidth / 2;
+        tr.scrollLeft = pos;
+        const pause = () => { paused = true; clearTimeout(resumeT); };
+        const resume = (ms = 3000) => { clearTimeout(resumeT); resumeT = window.setTimeout(() => { pos = tr.scrollLeft; paused = false; }, ms); };
+        tr.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') pause(); });
+        tr.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') resume(400); });
+        tr.addEventListener('touchstart', pause, { passive: true });
+        tr.addEventListener('touchend', () => resume(), { passive: true });
+        tr.addEventListener('wheel', () => { pause(); resume(); }, { passive: true });
+        tr.addEventListener('focusin', pause); tr.addEventListener('focusout', () => resume(400));
+        const step = (t: number) => {
+          const dt = last ? Math.min(t - last, 64) : 16; last = t;
+          const half = tr.scrollWidth / 2;
+          if (!paused && !document.hidden) {
+            pos += dt * speed * dir;
+            if (pos >= half) pos -= half;
+            if (pos <= 0) pos += half;
+            tr.scrollLeft = pos;
+          } else if (tr.scrollLeft >= half) { tr.scrollLeft -= half; }
+          requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      });
+    }
+    /* 主視覺下方進度條：目前這格在自動播放期間慢慢填滿（比照商品頁輪播） */
+    const scrubInnerEl = document.querySelector<HTMLElement>('.hero-scrub-inner');
+    function restartScrubProgress() {
+      const thumb = scrubInnerEl?.querySelector<HTMLElement>('.hero-scrub-thumb');
+      if (!thumb) return;
+      thumb.classList.remove('is-filling');
+      void thumb.offsetWidth;
+      thumb.classList.add('is-filling');
+    }
     import { applyBodyScrollLock, releaseBodyScrollLock } from '../scripts/scrollLock';
 
     const menuButton = document.getElementById('menuButton');
@@ -461,6 +607,7 @@ const MAP_EMBED_URL =
         }
       });
       currentSlide = next;
+      restartScrubProgress();
 
       if (prevEl) {
         heroExitTimer = window.setTimeout(() => {
@@ -512,8 +659,10 @@ const MAP_EMBED_URL =
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const canAutoPlay = slides.length > 1 && !prefersReducedMotion;
     const AUTOPLAY_MS = 5000;
+    scrubInnerEl?.style.setProperty('--hero-autoplay', `${AUTOPLAY_MS}ms`);
     let autoplayTimer: ReturnType<typeof setInterval> | null = null;
     const stopAutoplay = () => {
+      scrubInnerEl?.classList.remove('is-autoplaying');
       if (autoplayTimer) {
         clearInterval(autoplayTimer);
         autoplayTimer = null;
@@ -522,6 +671,8 @@ const MAP_EMBED_URL =
     const startAutoplay = () => {
       if (!canAutoPlay || document.hidden) return;
       stopAutoplay();
+      scrubInnerEl?.classList.add('is-autoplaying');
+      restartScrubProgress();
       autoplayTimer = setInterval(() => setSlide(currentSlide + 1), AUTOPLAY_MS);
     };
     const restartAutoplay = () => {
@@ -1187,6 +1338,10 @@ const MAP_EMBED_URL =
     position: absolute;
     inset: 0;
     z-index: 0;
+    /* 固定成獨立圖層，淡入淡出時底部不重新排版、不抖動 */
+    will-change: opacity;
+    backface-visibility: hidden;
+    transform: translateZ(0);
     max-width: 100%;
     overflow: hidden;
     opacity: 0;
@@ -1256,9 +1411,7 @@ const MAP_EMBED_URL =
       rgba(21, 106, 102, 0.05) 42%,
       transparent 59%
     );
-    /* 毛玻璃極輕；blur 略低以保留底圖細節 */
-    -webkit-backdrop-filter: blur(3px) saturate(1.05);
-    backdrop-filter: blur(3px) saturate(1.05);
+    /* 不用 backdrop-filter：每張圖各自的毛玻璃在淡入淡出時會重算模糊，造成照片底部跳動閃爍 */
     mask-image: linear-gradient(
       to top,
       #000 0px,
@@ -1646,6 +1799,12 @@ const MAP_EMBED_URL =
     transition: transform 0.44s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
+  /* 進度：底色維持原樣，上面疊一層較亮的填色，自動播放時由左往右填滿 */
+  .hero-scrub-thumb { overflow: hidden; }
+  .hero-scrub-thumb::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: rgba(250, 248, 244, 0.85); transform: scaleX(0); transform-origin: left; }
+  .is-autoplaying .hero-scrub-thumb.is-filling::after { animation: hero-scrub-fill var(--hero-autoplay, 5s) linear forwards; }
+  @keyframes hero-scrub-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  @media (prefers-reduced-motion: reduce) { .hero-scrub-thumb::after { display: none; } }
   @media (hover: hover) and (pointer: fine) {
     .hero-scrub-inner:hover .hero-scrub-rail {
       border-color: rgba(255, 255, 255, 0.09);
@@ -1664,6 +1823,93 @@ const MAP_EMBED_URL =
     }
   }
 
+
+  /* 顧客評價 */
+  #reviews .reviews-score:hover .reviews-score__meta { color:#156a66; text-decoration:underline; }
+  #reviews .reviews-score { display:flex; align-items:center; justify-content:center; gap:.6rem; flex-wrap:wrap; margin:0 auto 1.25rem; color:var(--aq-ink); text-decoration:none; }
+  #reviews .reviews-score__num { font-size:2rem; font-weight:700; line-height:1; }
+  #reviews .reviews-score__stars, #reviews .review-stars { color:#f5b301; letter-spacing:.08em; }
+  #reviews .reviews-score__meta { font-size:.9rem; color:rgba(26,34,33,.65); }
+  #reviews .reviews-track { display:flex; gap:14px; overflow-x:auto; scrollbar-width:none; padding:2px 16px 8px; -webkit-mask-image:linear-gradient(90deg,transparent 0,#000 24px,#000 calc(100% - 24px),transparent 100%); mask-image:linear-gradient(90deg,transparent 0,#000 24px,#000 calc(100% - 24px),transparent 100%); }
+  #reviews .reviews-track::-webkit-scrollbar { display:none; }
+  #reviews .review-card { flex:0 0 260px; }
+  #reviews .review-card { margin:0; padding:.9rem .95rem .85rem; background:#fff; border:1px solid var(--aq-line); border-radius:14px; box-shadow:0 4px 16px rgba(26,34,33,.05); display:flex; flex-direction:column; gap:.55rem; }
+  #reviews .review-stars { font-size:.9rem; }
+  #reviews .review-card blockquote { margin:0; flex:1; font-size:.88rem; line-height:1.65; color:var(--aq-ink); }
+  #reviews .review-card figcaption { display:flex; justify-content:space-between; gap:.5rem; font-size:.8rem; color:rgba(26,34,33,.6); }
+  #reviews .review-name { font-weight:600; color:var(--aq-ink); }
+  #reviews .reviews-score__more { display:inline-flex; align-items:center; gap:.4rem; color:#156a66; font-weight:600; text-decoration:none; }
+  @media (max-width: 639px) {
+    #reviews .reviews-track { gap:12px; margin:0; padding:2px 16px 8px; scroll-padding-inline:16px; scrollbar-width:none; }
+    #reviews .reviews-track::-webkit-scrollbar { display:none; }
+    #reviews .review-card { flex:0 0 72%; }
+  }
+  /* 首頁各區（服務／評價／關於／熱銷）：統一縮小上下空白與標題間距 */
+  main .section.home-section#services, main .section.home-section#reviews, main .section.home-section#about, main .section.home-section#products { padding-top: clamp(18px, 3vw, 32px); padding-bottom: clamp(18px, 3vw, 32px); }
+  main .home-section :global(.home-section-title) { font-size: clamp(20px, 2.2vw, 24px); margin-top: 0 !important; margin-bottom: clamp(14px, 1.6vw, 20px) !important; }
+  /* 標題到第一個看得到的內容距離一致：熱銷標題外框、關於我們透明面板的上方留白歸零 */
+  main #products .products-section-head { margin-bottom: 0 !important; }
+  main #about .about-panel { padding-top: 0 !important; }
+  #reviews .review-card--reveal { transition: opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay), transform 0.7s cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay); }
+  @media (prefers-reduced-motion: no-preference) {
+    #reviews .reviews-track:not(.is-revealed) .review-card--reveal { opacity: 0; transform: translateY(12px); }
+  }
+  @media (max-width: 900px) {
+    #reviews .reviews-track:not(.is-revealed) .review-card--reveal { transform: none; }
+    #reviews .review-card--reveal { transition-duration: 0.55s; }
+  }
+  /* 評價：浮雲式對話框（圓角泡泡＋左下尾巴，各自緩慢上下漂浮；用 translate 不和淡入的 transform 衝突） */
+  #reviews .reviews-track { padding-top: 10px !important; padding-bottom: 22px !important; align-items: flex-start; }
+  #reviews .review-card { position: relative; border-radius: 22px 22px 22px 8px; border-color: rgba(21,106,102,.12); background: linear-gradient(180deg,#fff 0%,#f6fbfa 100%); box-shadow: 0 8px 22px rgba(21,106,102,.10), 0 1px 2px rgba(26,34,33,.05); overflow: visible; }
+  #reviews .review-card::after { content: ''; position: absolute; left: 18px; bottom: -9px; width: 18px; height: 18px; background: #f6fbfa; border-right: 1px solid rgba(21,106,102,.12); border-bottom: 1px solid rgba(21,106,102,.12); transform: rotate(45deg) skew(8deg, 8deg); border-bottom-right-radius: 4px; }
+  #reviews .review-card:nth-child(even) { border-radius: 22px 22px 8px 22px; margin-top: 12px; }
+  #reviews .review-card:nth-child(even)::after { left: auto; right: 18px; }
+  @media (prefers-reduced-motion: no-preference) {
+    #reviews .reviews-track.is-revealed .review-card { animation: review-float 5.5s ease-in-out infinite; }
+    #reviews .reviews-track.is-revealed .review-card:nth-child(3n+2) { animation-duration: 6.5s; animation-delay: -2s; }
+    #reviews .reviews-track.is-revealed .review-card:nth-child(3n) { animation-duration: 7.2s; animation-delay: -4s; }
+  }
+  @keyframes review-float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -5px; } }
+  /* 評價：頭像、關鍵字標亮、泡泡彈出、背景水泡、第二排 */
+  #reviews { position: relative; overflow: hidden; }
+  #reviews > :not(.reviews-bubbles) { position: relative; z-index: 1; }
+  #reviews .reviews-track--b { margin-top: 4px; }
+  #reviews .review-card figcaption { align-items: center; justify-content: flex-start; }
+  #reviews .review-when { margin-left: auto; white-space: nowrap; }
+  #reviews .review-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #reviews .review-avatar { flex: 0 0 26px; width: 26px; height: 26px; border-radius: 50%; display: inline-grid; place-items: center; font-size: .78rem; font-weight: 700; color: hsl(var(--av-h) 45% 30%); background: hsl(var(--av-h) 55% 90%); box-shadow: inset 0 0 0 1px hsl(var(--av-h) 40% 80%); }
+  #reviews .review-card mark { background: linear-gradient(transparent 55%, rgba(21,106,102,.16) 55%); color: inherit; padding: 0 1px; border-radius: 2px; font-weight: 600; }
+  /* 彈出：縮小 → 微微彈一下放大（覆寫原本淡入；手機也保留縮放） */
+  #reviews .review-card--reveal { transition: opacity .5s ease var(--reveal-delay), transform .6s cubic-bezier(.34,1.56,.64,1) var(--reveal-delay) !important; transform-origin: 20% 100%; }
+  #reviews .review-card--reveal:nth-child(even) { transform-origin: 80% 100%; }
+  @media (prefers-reduced-motion: no-preference) {
+    #reviews .reviews-track:not(.is-revealed) .review-card--reveal { opacity: 0 !important; transform: scale(.82) translateY(10px) !important; }
+  }
+  /* 背景水泡：很淡、緩慢往上飄 */
+  #reviews .reviews-bubbles { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+  #reviews .reviews-bubbles span { position: absolute; left: var(--bx); bottom: -20px; width: var(--bs); height: var(--bs); border-radius: 50%; border: 1px solid rgba(21,106,102,.18); background: radial-gradient(circle at 30% 30%, rgba(255,255,255,.9), rgba(21,106,102,.06)); opacity: 0; }
+  @media (prefers-reduced-motion: no-preference) {
+    #reviews .reviews-bubbles span { animation: reviews-bubble-rise var(--bd) linear var(--bl) infinite; }
+  }
+  @keyframes reviews-bubble-rise { 0% { transform: translate(0, 0); opacity: 0; } 15% { opacity: .8; } 50% { transform: translate(8px, -260px); } 85% { opacity: .5; } 100% { transform: translate(-6px, -560px); opacity: 0; } }
+  /* 評價大小交錯：大泡泡突出重點（標亮更醒目），小泡泡點綴，看起來源源不絕 */
+  #reviews .reviews-track { align-items: center !important; }
+  #reviews .review-card--l { flex-basis: 320px; padding: 1.15rem 1.2rem 1rem; }
+  #reviews .review-card--m { flex-basis: 250px; }
+  #reviews .review-card--s { flex-basis: 205px; padding: .75rem .85rem .7rem; }
+  #reviews .review-card--l blockquote { font-size: 1rem; line-height: 1.7; }
+  #reviews .review-card--l mark { background: linear-gradient(transparent 50%, rgba(21,106,102,.24) 50%); color: #0f4f4c; font-weight: 700; }
+  #reviews .review-card--l .review-stars { font-size: 1.05rem; }
+  #reviews .review-card--s blockquote { font-size: .8rem; line-height: 1.6; }
+  #reviews .review-card--s .review-stars { font-size: .75rem; }
+  #reviews .review-card--s figcaption { font-size: .72rem; }
+  #reviews .review-card--s .review-avatar { flex-basis: 22px; width: 22px; height: 22px; font-size: .7rem; }
+  #reviews .review-card:nth-child(even) { margin-top: 0; }
+  @media (max-width: 639px) {
+    #reviews .review-card--l { flex-basis: 80%; }
+    #reviews .review-card--m { flex-basis: 66%; }
+    #reviews .review-card--s { flex-basis: 54%; }
+  }
   /* 區塊通用：展缸間走道感（首頁下方另有微調以降低段落分界感） */
   .section {
     padding: clamp(2.625rem, 5.5vw, 4rem) 0;
@@ -1861,7 +2107,7 @@ const MAP_EMBED_URL =
    * - 手機端更短，降低「看起來慢半拍」的感覺
    */
   #home .reveal-on-scroll {
-    transition-duration: 0.56s;
+    transition-duration: 0.7s;
   }
   #home .reveal-on-scroll--delay-sm {
     --reveal-delay: 60ms;
@@ -1874,7 +2120,7 @@ const MAP_EMBED_URL =
   }
   @media (max-width: 900px) {
     #home .reveal-on-scroll {
-      transition-duration: 0.34s !important;
+      transition-duration: 0.55s !important;
     }
   }
 

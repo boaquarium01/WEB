@@ -53,6 +53,10 @@ const backHref = currentPath.startsWith('/account/orders/')
 	/* 登入／註冊／忘記密碼：頁首、分隔線、狀態訊息 */
 	.auth-logo{display:block;width:68px;margin:.15rem auto 1.1rem}
 	.auth-logo img{display:block;width:68px;height:68px;border-radius:17px}
+	/* iOS Safari 的日期欄位有固定最小寬度，會撐出容器：改成可縮、靠左對齊 */
+	.auth-card :global(input[type=date]),.account-content :global(input[type=date]){display:block;min-width:0;max-width:100%;box-sizing:border-box;-webkit-appearance:none;appearance:none;text-align:left}
+	.auth-card :global(input[type=date]::-webkit-date-and-time-value),.account-content :global(input[type=date]::-webkit-date-and-time-value){text-align:left}
+	.auth-card :global(label),.account-content :global(label){min-width:0}
 	.account-auth--entry :global(.auth-head){text-align:center}
 	.account-auth--entry :global(.auth-head){margin-bottom:.35rem}
 	.account-auth--entry :global(.auth-head h1){margin:0 0 .3rem;font-size:1.35rem}
