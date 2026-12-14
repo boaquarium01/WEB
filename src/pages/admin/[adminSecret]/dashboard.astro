@@ -2524,7 +2524,7 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
       } else if (cfg.type === 'media') {
         wrap.insertAdjacentHTML(
           'beforeend',
-          `<div class="wall"><div class="grid"></div><div class="pending-grid"></div><div class="uploader"><label class="upload-btn"><i class="fa-regular fa-image" aria-hidden="true"></i><span>新增圖片</span><input class="file-input" type="file" accept="image/*" ${allowMultiUpload ? 'multiple' : ''}></label><span class="pick-info">可一次選多張，上傳前自動壓縮</span></div><div class="pick-files" aria-live="polite"></div></div>`
+          `<div class="wall"><div class="grid"></div><div class="pending-grid"></div><div class="uploader"><label class="upload-btn"><i class="fa-regular fa-image" aria-hidden="true"></i><span>新增圖片</span><input class="file-input" type="file" accept="image/*" ${allowMultiUpload ? 'multiple' : ''}></label><button type="button" class="upload-btn paste-btn"><i class="fa-regular fa-paste" aria-hidden="true"></i><span>貼上圖片</span></button><span class="pick-info"></span></div><div class="pick-files" aria-live="polite"></div></div>`
         );
       } else {
         wrap.insertAdjacentHTML('beforeend', `<input type="${cfg.type === 'datetime' ? 'datetime-local' : 'text'}">`);
@@ -2702,7 +2702,7 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
       });
       grid.insertBefore(fragment, grid.firstChild);
       state.pendingUploads[field] = [];
-      info.textContent = '可一次選多張，上傳前自動壓縮';
+      info.textContent = '';
       const pendingGrid = card.querySelector('.pending-grid');
       if (pendingGrid instanceof HTMLElement) pendingGrid.innerHTML = '';
       if (fileList instanceof HTMLElement) fileList.innerHTML = '';
@@ -2710,6 +2710,20 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
       if (input instanceof HTMLInputElement) input.value = '';
       markDirty();
     }
+
+    document.addEventListener('paste', (event) => {
+      const items = Array.from(event.clipboardData?.items ?? []);
+      const images = items.filter((item) => item.kind === 'file' && item.type.startsWith('image/')).map((item) => item.getAsFile()).filter(Boolean);
+      if (!images.length) return;
+      const target = event.target instanceof Element ? event.target : null;
+      const card = target?.closest('.card[data-type="media"]') || formRoot.querySelector('.card[data-type="media"][data-field="image"]') || formRoot.querySelector('.card[data-type="media"]');
+      if (!card || typeof card.__addFiles !== 'function' || card.closest('[hidden]')) return;
+      event.preventDefault();
+      const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+      card.__addFiles(images.map((file, i) => new File([file], `paste-${stamp}-${i + 1}.${(file.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`, { type: file.type })));
+      card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      setStatus(`已貼上 ${images.length} 張圖片（待儲存）`);
+    });
 
     function mediaBind(card) {
       const grid = card.querySelector('.grid');
@@ -2744,7 +2758,7 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
             rm.onclick = () => {
               state.pendingUploads[field].splice(idx, 1);
               renderPending();
-              info.textContent = state.pendingUploads[field].length > 0 ? `已選 ${state.pendingUploads[field].length} 張` : '可一次選多張，上傳前自動壓縮';
+              info.textContent = state.pendingUploads[field].length > 0 ? `已選 ${state.pendingUploads[field].length} 張` : '';
               if (state.pendingUploads[field].length === 0) input.value = '';
               markDirty();
             };
@@ -2758,14 +2772,36 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
         });
       };
 
-      input.onchange = () => {
-        const files = Array.from(input.files ?? []);
+      const addFiles = (files) => {
         if (!files.length) return;
         state.pendingUploads[field].push(...files);
         info.textContent = `已選 ${state.pendingUploads[field].length} 張`;
         renderPending();
         markDirty();
       };
+      card.__addFiles = addFiles;
+      // 「貼上圖片」：讀剪貼簿（iPhone 會跳系統「貼上」確認、Android 會詢問權限）
+      const pasteBtn = card.querySelector('.paste-btn');
+      if (pasteBtn instanceof HTMLButtonElement) pasteBtn.onclick = async () => {
+        if (!navigator.clipboard?.read) { setStatus('這個瀏覽器不支援讀取剪貼簿，請用「新增圖片」或 Ctrl+V'); return; }
+        try {
+          const items = await navigator.clipboard.read();
+          const files = [];
+          const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+          for (const item of items) {
+            const type = item.types.find((t) => t.startsWith('image/'));
+            if (!type) continue;
+            const blob = await item.getType(type);
+            files.push(new File([blob], `paste-${stamp}-${files.length + 1}.${(type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`, { type }));
+          }
+          if (!files.length) { setStatus('剪貼簿沒有圖片，請先長按圖片選「拷貝」'); return; }
+          addFiles(files);
+          setStatus(`已貼上 ${files.length} 張圖片（待儲存）`);
+        } catch {
+          setStatus('無法讀取剪貼簿，請允許貼上權限後再試');
+        }
+      };
+      input.onchange = () => addFiles(Array.from(input.files ?? []));
 
       grid.querySelectorAll('.thumb').forEach((el, i) => {
         const l = el.querySelector('[data-a="l"]');
@@ -7589,4 +7625,15 @@ ${describePlan(plan)}`, { okLabel: "套用變更" });
   .new-commerce { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .new-commerce__title, .new-commerce__hint { grid-column: 1 / -1; }
   .new-commerce__field input { width: 100%; min-width: 0; box-sizing: border-box; }
+  .adminx .uploader .paste-btn { font: inherit; color: inherit; cursor: pointer; }
+  .adminx .uploader .paste-btn > i { color: #0f766e; }
+  .adminx .uploader .pick-info:empty { display: none; }
+  /* 新增圖片／貼上圖片：等寬兩欄、同高、內容置中（手機 PWA 也好按） */
+  .adminx .uploader { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px !important; align-items: stretch; }
+  .adminx .uploader .upload-btn { justify-content: center; width: 100%; min-height: 46px; margin: 0; box-sizing: border-box; font-size: 14px; font-weight: 700; line-height: 1; border-radius: 10px; }
+  .adminx .uploader .pick-info { grid-column: 1 / -1; margin: 0; }
+  /* 圖片 → 進階設定 → 移除此品項：統一間距，移除鈕獨立在底部分隔線下、靠右 */
+  .adminx .form-grid > details.advanced { margin-top: 14px !important; }
+  .adminx .form-grid > .slug-card { display: flex !important; justify-content: flex-end; align-items: center; margin-top: 14px !important; padding: 14px 0 2px !important; border: 0 !important; border-top: 1px solid #e6ecea !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important; }
+  .adminx .form-grid > .slug-card .product-remove-btn { margin: 0 !important; min-height: 40px; padding: 0 16px; }
 </style>
