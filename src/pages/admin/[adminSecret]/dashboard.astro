@@ -1419,6 +1419,13 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
         productCommercePanel.querySelector('.product-commerce-panel__head').appendChild(variantEditor.querySelector('.product-variant-editor__top'));
       }
       const hasSpecifications = live ? live.hasSpecifications : Boolean(state.selected?.specificationsEnabled);
+      // 規格表順序跟著上方規格選項的排列（資料庫順序可能不同）
+      if (!live && hasSpecifications && productSpecificationDraft) {
+        const specValue = productSpecificationDraft.read();
+        const groups = specValue.specifications.filter((group) => group.name && group.options.some((option) => option.name)).map((group, order) => ({ ...group, order, options: group.options.filter((option) => option.name).map((option, index) => ({ ...option, order: index })) }));
+        const order = new Map(generateSpecificationCombinations(groups).map((combo, index) => [combo._key, index]));
+        rows = [...rows].sort((a, b) => (order.get(a.variantKey) ?? 9999) - (order.get(b.variantKey) ?? 9999));
+      }
       const skuHeading = document.createElement('div');
       skuHeading.className = 'product-commerce-sku-heading';
       const skuTitle = document.createElement('h4');
@@ -1496,6 +1503,8 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
       rows.forEach((row) => {
         const item = document.createElement('article');
         item.className = `product-commerce-sku${hasSpecifications ? '' : ' is-simple'}`;
+        item.dataset.variantKey = String(row.variantKey ?? '');
+        item.dataset.group = String(row.skuName ?? '').split(' / ')[0];
         item.setAttribute('role', 'row');
 
         const identity = document.createElement('div');
@@ -1597,6 +1606,59 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
       if (hasSpecifications && rows.length > 1) productCommercePanel.appendChild(bulkDisclosure);
       productCommercePanel.append(table, salesPanel || renderProductSalesSettings(String(state.selectedId ?? ''), settings, hasSpecifications));
       productCommercePanel.querySelectorAll<HTMLInputElement>('input[type="number"]').forEach((input) => { input.inputMode = 'numeric'; });
+      if (hasSpecifications) integrateSpecificationLayout();
+    }
+
+    /**
+     * 規格整合顯示：
+     * - 只有一組規格：售價／庫存／販售直接放在每個選項那一列，下方規格表隱藏（同一張表編輯）
+     * - 兩組規格：規格表依第一組分組，可收合
+     */
+    function integrateSpecificationLayout() {
+      const editor = productCommercePanel.querySelector('.product-variant-editor');
+      const table = productCommercePanel.querySelector('.product-commerce-table');
+      if (!editor || !table) return;
+      editor.querySelectorAll('.spec-inline').forEach((el) => el.remove());
+      table.querySelectorAll('.sku-group-head').forEach((el) => el.remove());
+      const value = productSpecificationDraft?.read();
+      const groups = (value?.specifications ?? []).filter((group) => group.options.some((option) => option.name));
+      const single = Boolean(value?.specificationsEnabled) && groups.length === 1;
+      productCommercePanel.classList.toggle('is-spec-single', single);
+      productCommercePanel.classList.toggle('is-spec-multi', !single && groups.length > 1);
+      const items = Array.from(table.querySelectorAll('.product-commerce-sku'));
+      if (single) {
+        const firstGroup = editor.querySelector('.product-specification-group');
+        let headDone = false;
+        firstGroup?.querySelectorAll('.product-specification-option').forEach((row) => {
+          const item = items.find((el) => el.dataset.variantKey === `combo_${row.dataset.specSortKey}`);
+          if (!item) return;
+          const inline = document.createElement('div'); inline.className = 'spec-inline';
+          const price = item.querySelector('label[data-column="售價"]');
+          const stock = item.querySelector('label[data-column="商品數量"]');
+          const sale = item.querySelector('.product-commerce-sale-options');
+          const extra = item.querySelector('.product-commerce-sku__extra');
+          [sale, price, stock, extra].forEach((el) => { if (el) inline.appendChild(el); });
+          inline.querySelectorAll('small.product-commerce-simple-help').forEach((el) => el.remove());
+          row.appendChild(inline);
+          if (!headDone) { headDone = true; row.parentElement?.classList.add('has-inline-head'); }
+        });
+        return;
+      }
+      if (groups.length > 1) {
+        let current = null;
+        items.forEach((item) => {
+          const name = item.dataset.group || '';
+          if (name === current) return;
+          current = name;
+          const members = items.filter((el) => (el.dataset.group || '') === name);
+          const head = document.createElement('button'); head.type = 'button'; head.className = 'sku-group-head';
+          head.innerHTML = `<i class="fa-solid fa-chevron-down" aria-hidden="true"></i><span></span><small>${members.length} 項</small>`;
+          head.querySelector('span').textContent = name;
+          head.setAttribute('aria-expanded', 'true');
+          head.onclick = () => { const open = head.getAttribute('aria-expanded') !== 'true'; head.setAttribute('aria-expanded', String(open)); members.forEach((el) => { el.hidden = !open; }); };
+          item.before(head);
+        });
+      }
     }
 
     async function loadProductCommerce() {
@@ -7636,4 +7698,26 @@ ${describePlan(plan)}`, { okLabel: "套用變更" });
   .adminx .form-grid > details.advanced { margin-top: 14px !important; }
   .adminx .form-grid > .slug-card { display: flex !important; justify-content: flex-end; align-items: center; margin-top: 14px !important; padding: 14px 0 2px !important; border: 0 !important; border-top: 1px solid #e6ecea !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important; }
   .adminx .form-grid > .slug-card .product-remove-btn { margin: 0 !important; min-height: 40px; padding: 0 16px; }
+
+  /* ── 規格整合：單一規格時售價／庫存直接在選項列；兩組規格時規格表分組 ── */
+  .product-commerce-panel.is-spec-single > .product-commerce-sku-heading,
+  .product-commerce-panel.is-spec-single > .product-commerce-bulk-disclosure,
+  .product-commerce-panel.is-spec-single > .product-commerce-table { display: none !important; }
+  .product-commerce-panel.is-spec-single .product-specification-option { flex-wrap: wrap; row-gap: 6px; }
+  .spec-inline { display: grid; grid-column: 2 / -1; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; align-items: center; min-width: 0; padding: 0 0 6px; }
+  .spec-inline > label { display: flex !important; align-items: center; gap: 6px; min-width: 0; margin: 0; }
+  .spec-inline > label > span { flex: none; color: #64748b; font-size: 12px; font-weight: 700; }
+  .spec-inline > label > input { width: 100%; min-width: 0; height: 36px; box-sizing: border-box; padding: 0 8px; border: 1px solid #d5dfdd; border-radius: 8px; font: inherit; font-size: 14px; }
+  .spec-inline .product-commerce-sale-options { margin: 0; }
+  .spec-inline .product-commerce-sku__extra > summary { white-space: nowrap; font-size: 12px; }
+  .spec-inline .product-commerce-sku__extra[open] { grid-column: 1 / -1; }
+  .product-commerce-panel.is-spec-single .product-specification-option + .product-specification-option { border-top: 1px dashed #e3eae8; padding-top: 6px; }
+  @media (max-width: 640px) {
+    .spec-inline { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .spec-inline .product-commerce-sale-options, .spec-inline .product-commerce-sku__extra { grid-column: auto; }
+  }
+  .sku-group-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 12px; border: 0; border-top: 1px solid #e3eae8; background: #f4f8f7; color: #1f3b39; font: inherit; font-size: 13px; font-weight: 800; text-align: left; cursor: pointer; }
+  .sku-group-head small { margin-left: auto; color: #64748b; font-weight: 600; }
+  .sku-group-head i { font-size: 11px; color: #0f766e; transition: transform .2s ease; }
+  .sku-group-head[aria-expanded="false"] i { transform: rotate(-90deg); }
 </style>
