@@ -1639,6 +1639,9 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
           const extra = item.querySelector('.product-commerce-sku__extra');
           [sale, price, stock, extra].forEach((el) => { if (el) inline.appendChild(el); });
           inline.querySelectorAll('small.product-commerce-simple-help').forEach((el) => el.remove());
+          const priceName = price?.querySelector(':scope > span'); if (priceName) priceName.innerHTML = '售價<small>NT$</small>';
+          const stockName = stock?.querySelector(':scope > span'); if (stockName) stockName.textContent = '庫存';
+          const extraSummary = extra?.querySelector(':scope > summary'); if (extraSummary) extraSummary.textContent = '更多';
           row.appendChild(inline);
           if (!headDone) { headDone = true; row.parentElement?.classList.add('has-inline-head'); }
         });
@@ -7720,4 +7723,65 @@ ${describePlan(plan)}`, { okLabel: "套用變更" });
   .sku-group-head small { margin-left: auto; color: #64748b; font-weight: 600; }
   .sku-group-head i { font-size: 11px; color: #0f766e; transition: transform .2s ease; }
   .sku-group-head[aria-expanded="false"] i { transform: rotate(-90deg); }
+  /* 單一規格：售價 / NT$ 兩行小字標籤；手機一行放「販售｜售價｜庫存」，更多設定在下一行 */
+  .spec-inline > label > span small { display: block; font-size: 10px; font-weight: 600; color: #94a3b8; line-height: 1.1; }
+  .spec-inline > label > span { line-height: 1.15; text-align: center; }
+  .spec-inline > .product-commerce-sale-options { order: 0; grid-column: auto !important; grid-row: auto !important; }
+  .spec-inline > label[data-column="售價"] { order: 1; grid-column: auto !important; grid-row: auto !important; }
+  .spec-inline > label[data-column="商品數量"] { order: 2; grid-column: auto !important; grid-row: auto !important; }
+  .spec-inline > .product-commerce-sku__extra { order: 3; }
+  @media (max-width: 640px) {
+    .product-commerce-panel .spec-inline { grid-template-columns: auto minmax(0, 1.25fr) minmax(0, 1fr) !important; gap: 6px !important; padding-bottom: 6px !important; }
+    .spec-inline > label { gap: 4px !important; }
+    .spec-inline > label > span { font-size: 11px !important; }
+    .spec-inline > label > input { height: 40px !important; padding: 0 6px !important; font-size: 15px !important; }
+    .spec-inline > .product-commerce-sale-options { display: flex !important; flex-direction: column !important; gap: 2px !important; width: auto !important; height: 40px !important; min-height: 0 !important; box-sizing: border-box; padding: 2px !important; }
+    .spec-inline > .product-commerce-sale-options label { flex: 1 1 0; min-height: 0 !important; display: flex !important; align-items: center; justify-content: center; padding: 0 7px !important; font-size: 10.5px !important; line-height: 1; }
+    .spec-inline > .product-commerce-sku__extra { grid-column: 1 / -1 !important; }
+    .spec-inline > .product-commerce-sku__extra > summary { min-height: 22px !important; padding: 0 !important; font-size: 11.5px !important; color: #64748b; }
+  }
+  /* 單一規格・手機（PWA）：第一行 售價｜庫存；第二行 左邊販售/停售、右邊「更多」 */
+  @media (max-width: 640px) {
+    .product-commerce-panel .spec-inline { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; row-gap: 6px !important; }
+    .spec-inline > label[data-column="售價"] { order: 0; }
+    .spec-inline > label[data-column="商品數量"] { order: 1; }
+    .spec-inline > .product-commerce-sale-options { order: 2; flex-direction: row !important; justify-self: start; width: auto !important; height: 32px !important; }
+    .spec-inline > .product-commerce-sale-options label { padding: 0 12px !important; font-size: 12px !important; }
+    .spec-inline > .product-commerce-sku__extra { order: 3; grid-column: 2 !important; justify-self: end; align-self: center; }
+    .spec-inline > .product-commerce-sku__extra[open] { grid-column: 1 / -1 !important; justify-self: stretch; }
+  }
+  @media (max-width: 640px) {
+    .product-commerce-panel .spec-inline > fieldset.product-commerce-sale-options { grid-column: 1 / 2 !important; grid-row: 2 !important; }
+    .product-commerce-panel .spec-inline > details.product-commerce-sku__extra:not([open]) { grid-column: 2 / 3 !important; grid-row: 2 !important; }
+    .product-commerce-panel .spec-inline > details.product-commerce-sku__extra[open] { grid-row: 3 !important; }
+  }
+  /* 單一規格：販售/停售 分段鈕、更多 小按鈕 */
+  .product-commerce-panel .spec-inline > fieldset.product-commerce-sale-options { display: inline-grid !important; grid-template-columns: 1fr 1fr; gap: 0 !important; height: 32px !important; padding: 2px !important; border: 1px solid #d5dfdd !important; border-radius: 9px !important; background: #f1f5f4 !important; box-sizing: border-box; }
+  .product-commerce-panel .spec-inline > fieldset.product-commerce-sale-options label { position: relative; display: flex !important; align-items: center; justify-content: center; min-width: 48px; height: 100% !important; min-height: 0 !important; padding: 0 12px !important; border-radius: 7px !important; background: transparent !important; box-shadow: none !important; color: #64748b !important; font-size: 12.5px !important; font-weight: 700; cursor: pointer; }
+  .product-commerce-panel .spec-inline > fieldset.product-commerce-sale-options label input { position: absolute; opacity: 0; pointer-events: none; }
+  .product-commerce-panel .spec-inline > fieldset.product-commerce-sale-options label:has(input[value=open]:checked) { background: #0f766e !important; color: #fff !important; }
+  .product-commerce-panel .spec-inline > fieldset.product-commerce-sale-options label:has(input[value=stop]:checked) { background: #dc2626 !important; color: #fff !important; }
+  .product-commerce-panel .spec-inline > details.product-commerce-sku__extra > summary { display: inline-flex !important; align-items: center; gap: 4px; height: 32px; min-height: 32px !important; padding: 0 12px !important; border: 1px solid #d5dfdd; border-radius: 9px; background: #fff; color: #375553 !important; font-size: 12.5px !important; font-weight: 700; list-style: none; cursor: pointer; box-sizing: border-box; }
+  .product-commerce-panel .spec-inline > details.product-commerce-sku__extra > summary::-webkit-details-marker { display: none; }
+  .product-commerce-panel .spec-inline > details.product-commerce-sku__extra > summary::before { content: none !important; }
+  .product-commerce-panel .spec-inline > details.product-commerce-sku__extra > summary::after { content: '\25BE'; font-size: 11px; color: #0f766e; transition: transform .2s; }
+  .product-commerce-panel .spec-inline > details.product-commerce-sku__extra[open] > summary::after { transform: rotate(180deg); }
+  /* 更多：展開時按鈕留在原位，內容在下方整列展開 */
+  .product-commerce-panel .spec-inline > details.product-commerce-sku__extra { display: contents !important; }
+  .product-commerce-panel .spec-inline > details.product-commerce-sku__extra > summary { grid-column: 4; grid-row: 1; justify-self: end; }
+  .product-commerce-panel .spec-inline > details.product-commerce-sku__extra > .product-commerce-sku__extra-fields { grid-column: 1 / -1; grid-row: 2; }
+  @media (max-width: 640px) {
+    .product-commerce-panel .spec-inline > details.product-commerce-sku__extra > summary { grid-column: 2 !important; grid-row: 2 !important; }
+    .product-commerce-panel .spec-inline > details.product-commerce-sku__extra > .product-commerce-sku__extra-fields { grid-row: 3 !important; }
+  }
+  .product-commerce-panel .spec-inline > details.product-commerce-sku__extra::details-content { display: contents; }
+  .product-commerce-panel .spec-inline > fieldset.product-commerce-sale-options { grid-column: 1; grid-row: 1; }
+  .product-commerce-panel .spec-inline > label[data-column=售價] { grid-column: 2; grid-row: 1; }
+  .product-commerce-panel .spec-inline > label[data-column=商品數量] { grid-column: 3; grid-row: 1; }
+  @media (max-width: 640px) {
+    .product-commerce-panel .spec-inline > label[data-column=售價] { grid-column: 1 !important; grid-row: 1 !important; }
+    .product-commerce-panel .spec-inline > label[data-column=商品數量] { grid-column: 2 !important; grid-row: 1 !important; }
+    .product-commerce-panel .spec-inline > details.product-commerce-sku__extra > .product-commerce-sku__extra-fields { grid-column: 1 / -1 !important; grid-row: 3 !important; }
+  }
+  .product-commerce-panel .spec-inline > details.product-commerce-sku__extra:not([open]) > .product-commerce-sku__extra-fields { display: none !important; }
 </style>
