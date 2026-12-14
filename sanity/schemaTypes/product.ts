@@ -76,6 +76,12 @@ export const productType = defineType({
       validation: (Rule) => Rule.required()
     }),
     defineField({
+      name: 'supplier',
+      title: '供應廠商',
+      type: 'string',
+      group: 'basic'
+    }),
+    defineField({
       name: 'excerpt',
       title: '短述',
       type: 'text',

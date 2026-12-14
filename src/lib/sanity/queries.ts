@@ -12,6 +12,7 @@ export const PRODUCT_PROJECTION = /* groq */ `
     "slug": slug.current,
     isLive
   },
+  supplier,
   excerpt,
   body,
   enabled,

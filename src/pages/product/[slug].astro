@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { defaultPurchasableSku } from '../../lib/sanity/specification-media';
 import SiteLayout from '../../layouts/SiteLayout.astro';
+import { visibleSupplierName } from '../../lib/services/suppliers';
 import { portableTextToHtml } from '../../lib/portable-text';
 import {
 	formatTwd,
@@ -30,6 +31,7 @@ if (!product) {
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 const productRevision = createHash('sha256').update(JSON.stringify(product)).digest('hex');
 const bodyHtml = portableTextToHtml(product.body);
+const supplierLabel = await visibleSupplierName(product.supplier);
 const error = Astro.url.searchParams.get('error');
 const defaultSku = defaultPurchasableSku(product.skus, product.minimumPurchaseQuantity);
 const defaultSkuId = defaultSku?.id ?? '';
@@ -183,6 +185,7 @@ const images = [...new Set([
 				) : null
 			}
 
+			{supplierLabel && <p class="product-supplier"><span>供應廠商：</span>{supplierLabel}</p>}
 			{
 				bodyHtml ? (
 					<section class="body">
@@ -490,6 +493,8 @@ const images = [...new Set([
 		margin: 0 0 0.9rem;
 	}
 
+	.product-supplier{margin:1rem 0 .25rem;font-size:.9375rem;color:#334155}
+	.product-supplier span{color:#64748b}
 	.product-body-empty{margin:1rem 0;padding:16px 18px;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc;color:#64748b;font-size:.9375rem;line-height:1.65}
 	.detail-media{overflow:hidden;border:1px solid #eee;border-radius:12px;background:#f5f5f5;box-shadow:0 4px 20px rgba(0,0,0,.08)}
 

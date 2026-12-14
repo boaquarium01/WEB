@@ -12,6 +12,8 @@ type Schema = {
   attributes: Record<string, { type: string; required?: boolean; multiple?: boolean; default?: unknown }>;
 };
 
+import { getSuppliers } from '../../../lib/services/suppliers';
+
 const schemas = {
   promotion: promotionSchema as Schema,
   product: productSchema as Schema,
@@ -31,6 +33,7 @@ const publicSiteBase = String(import.meta.env.PUBLIC_SITE_URL ?? '').replace(/\/
 const adminBasePath = getAdminBasePath();
 const shopAdminHref = `${adminBasePath}/shop`;
 const shopProductsHref = `${shopAdminHref}/products`;
+const supplierOptions = (await getSuppliers()).map((item) => item.name);
 ---
 
 <AdminLayout title="商品管理｜水博館水族官方網站後台" description="官網內容、圖片、價格與庫存整合管理">
@@ -42,6 +45,7 @@ const shopProductsHref = `${shopAdminHref}/products`;
     data-admin-backend={adminBackend}
     data-public-site-base={publicSiteBase}
     data-shop-products-href={shopProductsHref}
+    data-suppliers={JSON.stringify(supplierOptions)}
   >
     <section class="workspace">
       <aside class="listpane">
@@ -109,6 +113,10 @@ const shopProductsHref = `${shopAdminHref}/products`;
                 <i class="fa-solid fa-file-arrow-up" aria-hidden="true"></i><span>匯入 Excel</span>
               </button>
               <input id="excelImportInput" type="file" accept=".xlsx" hidden />
+              <div class="adv-sep">設定</div>
+              <a class="adv-item" role="menuitem" href={`${shopAdminHref}/suppliers`}>
+                <i class="fa-solid fa-truck-field" aria-hidden="true"></i><span>供應廠商</span>
+              </a>
             </div>
           </div>
           <button id="refreshBtn" type="button" class="action-btn action-btn--solid" aria-label="重整清單">
@@ -260,6 +268,7 @@ const shopProductsHref = `${shopAdminHref}/products`;
     const root = document.querySelector('.adminx');
     if (!(root instanceof HTMLElement)) throw new Error('missing root');
     const schemas = JSON.parse(root.dataset.schemas ?? '{}');
+    const supplierOptions = JSON.parse(root.dataset.suppliers ?? '[]');
     const defs = JSON.parse(root.dataset.defs ?? '{}');
     const base = (root.dataset.base ?? 'http://localhost:1337').replace(/\/+$/, '');
     const adminBackend = root.dataset.adminBackend === 'strapi' ? 'strapi' : 'sanity';
@@ -784,7 +793,7 @@ const shopProductsHref = `${shopAdminHref}/products`;
     const advancedField = (field) =>
       /slug|seo|sort|rank|order|legacy|activatedAt/i.test(field);
     const essentialField = (field) =>
-      /title|name|excerpt|content|body|image|images|promoImages|gallery|enabled|featured|heroSpotlight/i.test(field);
+      /title|name|supplier|excerpt|content|body|image|images|promoImages|gallery|enabled|featured|heroSpotlight/i.test(field);
     const slug5 = () => Array.from({ length: 5 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join('');
     const slugify = (text) =>
       String(text ?? '')
@@ -2493,6 +2502,8 @@ const shopProductsHref = `${shopAdminHref}/products`;
         wrap.insertAdjacentHTML('beforeend', `<textarea rows="${rows}"></textarea>`);
       } else if (cfg.type === 'relation') {
         wrap.insertAdjacentHTML('beforeend', `<select></select>`);
+      } else if (cfg.type === 'supplier') {
+        wrap.insertAdjacentHTML('beforeend', `<select></select>`);
       } else if (cfg.type === 'media') {
         wrap.insertAdjacentHTML(
           'beforeend',
@@ -2864,6 +2875,15 @@ const shopProductsHref = `${shopAdminHref}/products`;
         if (type === 'boolean') {
           const c = card.querySelector('input[type="checkbox"]');
           if (c) c.checked = Boolean(v);
+        } else if (type === 'supplier') {
+          const s = card.querySelector('select');
+          if (!(s instanceof HTMLSelectElement)) return;
+          const current = String(v ?? '').trim();
+          const names = [...supplierOptions];
+          if (current && !names.includes(current)) names.push(current);
+          s.innerHTML = '<option value="">（未設定）</option>';
+          names.forEach((name) => { const o = document.createElement('option'); o.value = name; o.textContent = name; s.appendChild(o); });
+          s.value = current;
         } else if (type === 'relation') {
           const s = card.querySelector('select');
           if (!(s instanceof HTMLSelectElement)) return;
@@ -2932,6 +2952,8 @@ const shopProductsHref = `${shopAdminHref}/products`;
         if (t === 'boolean') {
           const c = card.querySelector('input[type="checkbox"]');
           out[f] = Boolean(c?.checked);
+        } else if (t === 'supplier') {
+          out[f] = card.querySelector('select')?.value ?? '';
         } else if (t === 'relation') {
           const s = card.querySelector('select');
           out[f] = normalizeRelationValue(s?.value);

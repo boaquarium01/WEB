@@ -43,6 +43,8 @@ export type SanityProductDocument = {
 	name: string;
 	slug: string | null;
 	category: SanityCategoryRef | null;
+	/** 供應廠商名稱（後台「供應廠商」清單） */
+	supplier?: string | null;
 	excerpt: string | null;
 	body: unknown[] | null;
 	enabled: boolean | null;
@@ -79,6 +81,7 @@ export type ProductContent = {
 	categoryIsLive: boolean | null;
 	/** Mapped into products.product_type (category slug or fallback). */
 	productType: string;
+	supplier: string | null;
 	excerpt: string | null;
 	body: unknown[] | null;
 	isEnabled: boolean;

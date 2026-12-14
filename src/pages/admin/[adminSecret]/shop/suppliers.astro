@@ -1,0 +1,135 @@
+---
+/** 供應廠商清單（商品管理 → 進階 → 供應廠商）；編輯商品時從這裡的清單下拉選擇 */
+import AdminLayout from '../../../../layouts/AdminLayout.astro';
+import { getAdminBasePath, isValidAdminSecretParam } from '../../../../lib/admin/path';
+import { getSuppliers, MAX_SUPPLIERS, saveSuppliers } from '../../../../lib/services/suppliers';
+
+export const prerender = false;
+
+if (!isValidAdminSecretParam(Astro.params.adminSecret)) {
+	return new Response(null, { status: 404, statusText: 'Not Found' });
+}
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+
+const base = getAdminBasePath();
+let message: string | null = null;
+let error: string | null = null;
+if (Astro.request.method === 'POST') {
+	const form = await Astro.request.formData();
+	try {
+		const names = form.getAll('supplier').map(String);
+		const visible = form.getAll('visible').map(String);
+		const saved = await saveSuppliers(names.map((name, i) => ({ name, visible: visible[i] === '1' })), String(Astro.locals.user?.email ?? ''));
+		message = `已儲存 ${saved.length} 個供應廠商`;
+	} catch (cause) {
+		error = cause instanceof Error ? cause.message : '儲存失敗';
+	}
+}
+const suppliers = await getSuppliers();
+---
+
+<AdminLayout title="供應廠商｜水博館水族官方網站後台">
+	<header class="sup-head">
+		<a class="sup-back" href={`${base}/dashboard?model=product`}><i class="fa-solid fa-arrow-left" aria-hidden="true"></i>商品管理</a>
+		<h1>供應廠商</h1>
+		<p>改名或刪除不會影響已設定的商品，需要到商品裡重新選。</p>
+	</header>
+	{message && <p class="sup-note" role="status">{message}</p>}
+	{error && <p class="sup-note is-error" role="alert">{error}</p>}
+	<form method="post" class="sup-card" data-sup-form data-max={MAX_SUPPLIERS}>
+		<ol class="sup-list" data-sup-list>
+			{suppliers.map((item) => (
+				<li class="sup-row">
+					<input name="supplier" value={item.name} maxlength="40" aria-label="廠商名稱" />
+					<label class="sup-vis"><input type="checkbox" data-vis checked={item.visible} /><span>前台顯示</span></label>
+					<input type="hidden" name="visible" value={item.visible ? '1' : '0'} />
+					<button type="button" data-move="-1" aria-label="往上移"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>
+					<button type="button" data-move="1" aria-label="往下移"><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>
+					<button type="button" data-remove class="is-danger" aria-label="刪除"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
+				</li>
+			))}
+		</ol>
+		<div class="sup-actions">
+			<button type="button" class="sup-add" data-sup-add><i class="fa-solid fa-plus" aria-hidden="true"></i>新增廠商</button>
+			<button type="submit" class="sup-save"><i class="fa-solid fa-check" aria-hidden="true"></i>儲存</button>
+		</div>
+	</form>
+	<template id="supRowTpl">
+		<li class="sup-row">
+			<input name="supplier" value="" maxlength="40" aria-label="廠商名稱" placeholder="廠商名稱" />
+			<label class="sup-vis"><input type="checkbox" data-vis /><span>前台顯示</span></label>
+			<input type="hidden" name="visible" value="0" />
+			<button type="button" data-move="-1" aria-label="往上移"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>
+			<button type="button" data-move="1" aria-label="往下移"><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>
+			<button type="button" data-remove class="is-danger" aria-label="刪除"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
+		</li>
+	</template>
+</AdminLayout>
+
+<script>
+	const list = document.querySelector<HTMLOListElement>('[data-sup-list]');
+	const tpl = document.querySelector<HTMLTemplateElement>('#supRowTpl');
+	if (list && tpl) {
+		const refresh = () => {
+			const rows = Array.from(list.children) as HTMLElement[];
+			rows.forEach((row, i) => {
+				(row.querySelector('[data-move="-1"]') as HTMLButtonElement).disabled = i === 0;
+				(row.querySelector('[data-move="1"]') as HTMLButtonElement).disabled = i === rows.length - 1;
+			});
+		};
+		list.addEventListener('change', (event) => {
+			const box = event.target as HTMLInputElement;
+			if (!box.matches('[data-vis]')) return;
+			const hidden = box.closest('.sup-row')?.querySelector<HTMLInputElement>('input[name="visible"]');
+			if (hidden) hidden.value = box.checked ? '1' : '0';
+		});
+		list.addEventListener('click', (event) => {
+			const button = (event.target as HTMLElement).closest('button');
+			const row = button?.closest<HTMLElement>('.sup-row');
+			if (!button || !row) return;
+			if (button.hasAttribute('data-remove')) row.remove();
+			else if (button.dataset.move === '-1' && row.previousElementSibling) list.insertBefore(row, row.previousElementSibling);
+			else if (button.dataset.move === '1' && row.nextElementSibling) list.insertBefore(row.nextElementSibling, row);
+			refresh();
+		});
+		document.querySelector('[data-sup-add]')?.addEventListener('click', () => {
+			list.appendChild(tpl.content.cloneNode(true));
+			refresh();
+			(list.lastElementChild?.querySelector('input') as HTMLInputElement | null)?.focus();
+		});
+		refresh();
+	}
+</script>
+
+<style>
+	.sup-head { margin-bottom: 16px; }
+	.sup-head h1 { margin: 8px 0 4px; font-size: 1.4rem; }
+	.sup-head p { margin: 0; color: #64748b; font-size: .9rem; line-height: 1.6; }
+	.sup-back { display: inline-flex; gap: 6px; align-items: center; color: #0f766e; font-size: .9rem; text-decoration: none; }
+	.sup-note { padding: 10px 14px; border-radius: 10px; background: #ecfdf5; color: #065f46; }
+	.sup-note.is-error { background: #fef2f2; color: #b91c1c; }
+	.sup-card { max-width: 560px; padding: 16px; border: 1px solid #e6ecea; border-radius: 14px; background: #fff; }
+	.sup-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+	.sup-row { display: grid; grid-template-columns: minmax(0, 1fr) auto repeat(3, 36px); gap: 6px; align-items: center; }
+	.sup-row input { min-width: 0; height: 38px; padding: 0 10px; border: 1px solid #d5dedb; border-radius: 8px; font: inherit; }
+	.sup-row button { height: 36px; border: 1px solid #d5dedb; border-radius: 8px; background: #fff; color: #334155; cursor: pointer; }
+	.sup-vis { display: inline-flex; gap: 4px; align-items: center; font-size: .8rem; color: #475569; white-space: nowrap; cursor: pointer; }
+	.sup-vis input { width: 16px; height: 16px; accent-color: #0f766e; }
+	.sup-row button:disabled { opacity: .35; cursor: default; }
+	.sup-row button.is-danger { color: #b91c1c; }
+	.sup-actions { display: flex; justify-content: space-between; gap: 10px; margin-top: 14px; }
+	@media (max-width: 639px) {
+		.sup-card { padding: 12px; }
+		.sup-list { gap: 10px; }
+		.sup-row { grid-template-columns: 1fr repeat(3, 40px); grid-template-areas: "name name name name" "vis up down del"; gap: 8px; padding: 10px; border: 1px solid #e6ecea; border-radius: 12px; background: #fafcfb; }
+		.sup-row > input[name=supplier] { grid-area: name; height: 42px; font-size: 16px; }
+		.sup-vis { grid-area: vis; font-size: .875rem; gap: 8px; min-height: 40px; }
+		.sup-vis input { width: 20px; height: 20px; }
+		.sup-row button { height: 40px; }
+		.sup-actions { position: sticky; bottom: calc(72px + env(safe-area-inset-bottom)); margin: 14px -12px -12px; padding: 12px; background: rgba(255,255,255,.96); border-top: 1px solid #e6ecea; border-radius: 0 0 14px 14px; }
+		.sup-add, .sup-save { flex: 1; justify-content: center; height: 44px; }
+	}
+	.sup-add, .sup-save { display: inline-flex; gap: 6px; align-items: center; height: 40px; padding: 0 16px; border-radius: 10px; font: inherit; cursor: pointer; }
+	.sup-add { border: 1px dashed #94a3b8; background: #fff; color: #334155; }
+	.sup-save { border: 0; background: #0f766e; color: #fff; }
+</style>

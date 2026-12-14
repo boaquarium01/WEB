@@ -48,6 +48,7 @@ export type CatalogProductListItem = {
 };
 
 export type CatalogProductDetail = CatalogProductListItem & {
+	supplier: string | null;
 	body: unknown[] | null;
 	galleryUrls: string[];
 	skus: CatalogSku[];
@@ -322,6 +323,7 @@ export async function getCatalogProductBySlug(
 		};
 		return {
 			...base,
+			supplier: null,
 			body: null,
 			galleryUrls: [],
 			skus,
@@ -360,6 +362,7 @@ export async function getCatalogProductBySlug(
 	return {
 		...base,
 		defaultSkuId: defaultPurchasableSku(skus, first.minimumPurchaseQuantity)?.id ?? null,
+		supplier: content.supplier,
 		body: content.body,
 		galleryUrls: content.galleryUrls,
 		skus,

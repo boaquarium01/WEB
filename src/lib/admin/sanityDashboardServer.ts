@@ -122,6 +122,7 @@ function mapProductRow(doc: Record<string, unknown>, b: ImageUrlBuilder) {
 		documentId: doc._id,
 		slug: (doc.slug as { current?: string })?.current ?? doc.slug,
 		name: doc.name,
+		supplier: doc.supplier ?? '',
 		excerpt: doc.excerpt,
 		body: Array.isArray(doc.body)
 			? (doc.body as Record<string, unknown>[]).map((block) => {
@@ -162,6 +163,7 @@ const PRODUCT_FETCH = `*[_type == "product" && defined(slug.current)] | order(na
   _id,
   name,
   slug,
+  supplier,
   excerpt,
   body,
   enabled,
@@ -435,6 +437,7 @@ export async function runSanityDashboardRequest(opts: {
 			const patch: Record<string, unknown> = {};
 			if (data.name != null) patch.name = data.name;
 			if (data.excerpt != null) patch.excerpt = data.excerpt;
+			if (data.supplier != null) patch.supplier = String(data.supplier).trim();
 			if (data.body != null) patch.body = bodyToPortable(data.body);
 			if (data.enabled != null) patch.enabled = data.enabled;
 			if (data.sortOrder != null) patch.sortOrder = Number(data.sortOrder);
@@ -528,7 +531,7 @@ export async function runSanityDashboardRequest(opts: {
 				await mut.commit();
 			}
 			const doc = await client.fetch(
-`*[_id == $id][0]{ _id, name, slug, excerpt, body, enabled, sortOrder, featured, featuredSortOrder, heroSpotlight, heroSpotlightActivatedAt, seoTitle, seoKeywords, seoDescription, image, gallery, specificationsEnabled, specifications[]{ _key, name, order, options[]{ _key, name, order, image } }, variants[]{ _key, optionIds }, "category": category->{ _id, name, "slug": slug.current } }`,
+`*[_id == $id][0]{ _id, name, slug, supplier, excerpt, body, enabled, sortOrder, featured, featuredSortOrder, heroSpotlight, heroSpotlightActivatedAt, seoTitle, seoKeywords, seoDescription, image, gallery, specificationsEnabled, specifications[]{ _key, name, order, options[]{ _key, name, order, image } }, variants[]{ _key, optionIds }, "category": category->{ _id, name, "slug": slug.current } }`,
 				{ id }
 			);
 			return { status: 200, body: { data: mapProductRow(doc as Record<string, unknown>, b) } };
@@ -547,6 +550,7 @@ export async function runSanityDashboardRequest(opts: {
 			name: data.name ?? '未命名',
 			slug: { _type: 'slug', current: slug },
 			category: { _type: 'reference', _ref: catRef },
+			supplier: String(data.supplier ?? '').trim(),
 			excerpt: data.excerpt ?? '',
 			body: bodyToPortable(data.body),
 			enabled: data.enabled !== false,
@@ -565,7 +569,7 @@ export async function runSanityDashboardRequest(opts: {
 
 		const created = await client.create(doc as { _type: string; [key: string]: unknown });
 		const row = await client.fetch(
-			`*[_id == $id][0]{ _id, name, slug, excerpt, body, enabled, sortOrder, featured, featuredSortOrder, heroSpotlight, heroSpotlightActivatedAt, seoTitle, seoKeywords, seoDescription, image, gallery, specificationsEnabled, specifications[]{ _key, name, order, options[]{ _key, name, order, image } }, variants[]{ _key, optionIds }, "category": category->{ _id, name, "slug": slug.current } }`,
+			`*[_id == $id][0]{ _id, name, slug, supplier, excerpt, body, enabled, sortOrder, featured, featuredSortOrder, heroSpotlight, heroSpotlightActivatedAt, seoTitle, seoKeywords, seoDescription, image, gallery, specificationsEnabled, specifications[]{ _key, name, order, options[]{ _key, name, order, image } }, variants[]{ _key, optionIds }, "category": category->{ _id, name, "slug": slug.current } }`,
 			{ id: created._id }
 		);
 		return { status: 201, body: { data: mapProductRow(row as Record<string, unknown>, b) } };

@@ -110,6 +110,7 @@ export function adaptSanityProduct(doc: SanityProductDocument): ProductContent {
 		categoryLabel,
 		categoryIsLive: typeof doc.category?.isLive === 'boolean' ? doc.category.isLive : null,
 		productType: categorySlug ?? 'uncategorized',
+		supplier: doc.supplier?.trim() || null,
 		excerpt: doc.excerpt?.trim() || null,
 		body: doc.body,
 		isEnabled: doc.enabled !== false,
