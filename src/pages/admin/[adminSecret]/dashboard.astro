@@ -1341,7 +1341,7 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
       const content = document.createElement('div'); content.className = 'product-sales-terms__content';
       const minimumWrap = document.createElement('label'); minimumWrap.className = 'product-sales-terms__minimum';
       const minimumTitle = document.createElement('span'); minimumTitle.innerHTML = '<b>*</b> 最低購買數量';
-      const minimumInput = document.createElement('input'); minimumInput.type = 'number'; minimumInput.min = '1'; minimumInput.max = '999999'; minimumInput.step = '1'; minimumInput.value = String(settings?.minimumPurchaseQuantity ?? 1); minimumInput.setAttribute('aria-label', '最低購買數量');
+      const minimumInput = document.createElement('input'); minimumInput.type = 'number'; minimumInput.min = '1'; minimumInput.max = '999999'; minimumInput.step = '1'; minimumInput.value = String(settings?.minimumPurchaseQuantity ?? 1); minimumInput.className = 'amount-input'; minimumInput.setAttribute('aria-label', '最低購買數量');
       const minimumHelp = document.createElement('small'); minimumHelp.textContent = '同商品各規格合計，庫存不足最低件數時無法下單。';
       minimumWrap.append(minimumTitle, minimumInput, minimumHelp);
       const tiersHeading = document.createElement('div'); tiersHeading.className = 'product-price-tiers__heading';
@@ -1439,13 +1439,13 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
       bulkTitle.textContent = '批次套用';
       const bulkPriceLabel = document.createElement('label');
       bulkPriceLabel.innerHTML = '<span>售價（NT$）</span>';
-      const bulkPrice = document.createElement('input');
+      const bulkPrice = document.createElement('input'); bulkPrice.className = 'amount-input';
       bulkPrice.type = 'number'; bulkPrice.min = '0'; bulkPrice.step = '1'; bulkPrice.placeholder = '輸入售價';
       bulkPriceLabel.appendChild(bulkPrice);
       const bulkStockLabel = document.createElement('label');
-      bulkStockLabel.innerHTML = '<span>庫存數量</span>';
+      bulkStockLabel.innerHTML = '<span>庫存</span>';
       const bulkStock = document.createElement('input');
-      bulkStock.type = 'number'; bulkStock.min = '0'; bulkStock.step = '1'; bulkStock.placeholder = '輸入庫存';
+      bulkStock.type = 'number'; bulkStock.min = '0'; bulkStock.step = '1'; bulkStock.placeholder = '輸入庫存'; bulkStock.className = 'amount-input';
       bulkStockLabel.appendChild(bulkStock);
       const bulkUnlimitedLabel = document.createElement('label');
       const bulkUnlimited = document.createElement('input'); bulkUnlimited.type = 'checkbox';
@@ -1524,7 +1524,7 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
         priceInput.min = '0';
         priceInput.step = '1';
         priceInput.required = false;
-        priceInput.dataset.skuPrice = 'true';
+        priceInput.dataset.skuPrice = 'true'; priceInput.className = 'amount-input';
         // 售價 0＝前台顯示「價格洽詢」，欄位留空表示
         priceInput.value = Number(row.sellingPrice) > 0 ? String(row.sellingPrice) : '';
         priceInput.placeholder = '價格洽詢';
@@ -1533,14 +1533,14 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
         const stockLabel = document.createElement('label');
         stockLabel.setAttribute('role', 'cell');
         stockLabel.dataset.column = '商品數量';
-        stockLabel.innerHTML = hasSpecifications ? '<span>庫存</span>' : '<span>商品數量</span>';
+        stockLabel.innerHTML = '<span>庫存</span>';
         const stockInput = document.createElement('input');
         stockInput.type = 'number';
         stockInput.min = '0';
         stockInput.step = '1';
         stockInput.required = false;
         stockInput.placeholder = '不限量';
-        stockInput.dataset.skuStock = 'true';
+        stockInput.dataset.skuStock = 'true'; stockInput.className = 'amount-input';
         stockInput.value = Number(row.onHand) < 0 ? '' : String(row.onHand ?? 0);
         stockLabel.appendChild(stockInput);
         if (hasSpecifications) { const help = document.createElement('small'); help.className = 'product-commerce-simple-help'; help.textContent = '留白為不限量；0 為售完。'; stockLabel.appendChild(help); }
@@ -1588,7 +1588,7 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
         const cachedDraft = live && productSkuPreviewCache.get(row.variantKey || 'default');
         if (cachedDraft) { const draft = productSkuDrafts.get(String(row.productSkuId)); draft.baseline = cachedDraft.baseline; draft.restore(cachedDraft.raw); }
         const extra = document.createElement('details'); extra.className = 'product-commerce-sku__extra'; extra.setAttribute('role', 'cell');
-        const extraSummary = document.createElement('summary'); extraSummary.textContent = '貨號・更多';
+        const extraSummary = document.createElement('summary'); extraSummary.textContent = '更多';
         const extraFields = document.createElement('div'); extraFields.className = 'product-commerce-sku__extra-fields'; extraFields.append(sellerSkuLabel, barcodeLabel, preparationLabel);
         extra.append(extraSummary, extraFields);
         if (hasSpecifications) item.append(identity, priceLabel, stockLabel, extra);
@@ -1644,8 +1644,6 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
           const priceName = price?.querySelector(':scope > span'); if (priceName) priceName.innerHTML = '售價<small>NT$</small>';
           const stockName = stock?.querySelector(':scope > span'); if (stockName) stockName.textContent = '庫存';
           const extraSummary = extra?.querySelector(':scope > summary'); if (extraSummary) extraSummary.textContent = '更多';
-          // 售價、庫存最多 6 碼（number 欄位不支援 maxlength）；既有的值不動，只擋輸入
-          [price, stock].forEach((label) => label?.querySelector('input')?.addEventListener('input', (event) => { const el = event.currentTarget; if (el.value.length > 6) el.value = el.value.slice(0, 6); }, { capture: true }));
           row.appendChild(inline);
           if (!headDone) { headDone = true; row.parentElement?.classList.add('has-inline-head'); }
         });
@@ -1682,8 +1680,8 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
       if (!sanityProductId) {
         // 新增中的商品：先填售價、數量，按一次「儲存」就連同商品內容一起建立
         productCommercePanel.innerHTML = '<div class="new-commerce"><p class="new-commerce__title">銷售資訊</p>'
-          + '<label class="new-commerce__field"><span>售價（NT$）</span><input id="newProductPrice" type="number" inputmode="numeric" min="0" step="1" placeholder="留白＝價格洽詢"></label>'
-          + '<label class="new-commerce__field"><span>商品數量</span><input id="newProductStock" type="number" inputmode="numeric" min="0" step="1" placeholder="留白＝不限量"></label>'
+          + '<label class="new-commerce__field"><span>售價（NT$）</span><input id="newProductPrice" class="amount-input" type="number" inputmode="numeric" min="0" step="1" placeholder="價格洽詢"></label>'
+          + '<label class="new-commerce__field"><span>庫存</span><input id="newProductStock" class="amount-input" type="number" inputmode="numeric" min="0" step="1" placeholder="不限量"></label>'
           + '<p class="new-commerce__hint">按「儲存」先建立商品與價格、規格、多件優惠等儲存後調整。</p></div>';
         productCommercePanel.querySelectorAll('input').forEach((input) => input.addEventListener('input', () => { state.dirty = true; setStatus('新增模式（待儲存）'); }));
         return;
@@ -3590,7 +3588,7 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
         if (creating && (newPriceInput?.value || newStockInput?.value) && Array.isArray(persistedRows) && persistedRows.length) {
           const price = newPriceInput?.value === '' ? null : Number(newPriceInput?.value);
           const stock = newStockInput?.value === '' ? null : Number(newStockInput?.value);
-          if ((price !== null && (!Number.isInteger(price) || price < 0)) || (stock !== null && (!Number.isInteger(stock) || stock < 0))) throw new Error('售價與商品數量需為 0 以上的整數');
+          if ((price !== null && (!Number.isInteger(price) || price < 0)) || (stock !== null && (!Number.isInteger(stock) || stock < 0))) throw new Error('售價與庫存需為 0 以上的整數');
           setStatus('正在儲存價格與庫存…');
           const initial = await commerceApi('/api/admin/product-commerce', { method: 'POST', body: JSON.stringify({ action: 'save-changes', sanityProductId: state.selectedId, changes: [{ productSkuId: persistedRows[0].productSkuId, ...(price !== null ? { sellingPrice: price } : {}), ...(stock !== null ? { onHand: stock } : {}) }] }) });
           persistedRows = initial.rows; persistedSettings = initial.settings;
@@ -7873,7 +7871,7 @@ ${describePlan(plan)}`, { okLabel: "套用變更" });
   body:has(.commerce-admin) .adminx .product-commerce-panel .spec-inline > label[data-column] > input::placeholder { color: #94a3b8; font-size: 20px; font-weight: 500; }
   .adminx .product-commerce-panel .spec-inline > label > span { font-size: 13px !important; }
   .adminx .product-commerce-panel .spec-inline { align-items: center; }
-  @media (min-width: 641px) { .adminx .product-commerce-panel .spec-inline { grid-template-columns: auto auto auto minmax(max-content, 1fr); column-gap: 12px; } body:has(.commerce-admin) .adminx .product-commerce-panel .spec-inline > label[data-column] > input { height: 40px !important; font-size: 20px !important; } }
+  @media (min-width: 641px) { .adminx .product-commerce-panel .spec-inline { grid-template-columns: max-content max-content max-content minmax(max-content, 1fr); column-gap: 12px; } body:has(.commerce-admin) .adminx .product-commerce-panel .spec-inline > label[data-column] > input { height: 40px !important; font-size: 20px !important; } }
   /* 手機（PWA）：售價靠左、庫存靠右，與下一列的販售鈕、更多鈕左右切齊 */
   @media (max-width: 640px) {
     .adminx .product-commerce-panel .spec-inline { grid-template-columns: 1fr auto !important; gap: 8px !important; }
@@ -7900,11 +7898,79 @@ ${describePlan(plan)}`, { okLabel: "套用變更" });
   .adminx .product-commerce-panel.is-spec-single .product-variant-editor.is-specification-enabled .product-specification-group .product-specification-option { row-gap: 10px; padding: 10px; border: 1px solid #cddcd8; border-radius: 12px; background: #fff; box-shadow: 0 2px 6px rgba(28, 67, 70, .06); }
   .adminx .product-commerce-panel.is-spec-single .product-variant-editor.is-specification-enabled .product-specification-group .spec-inline { padding-bottom: 0 !important; }
   @media (max-width: 640px) {
-    /* 兩欄：左欄從縮圖左緣到售價框右緣，右欄到刪除鈕右緣；上下兩列同寬 */
-    body:has(.commerce-admin) .adminx .product-commerce-panel .spec-inline { grid-template-columns: auto auto !important; justify-content: space-between; gap: 10px 8px !important; }
-    body:has(.commerce-admin) .adminx .product-commerce-panel .spec-inline > label[data-column=售價] > span { width: var(--spec-thumb-column); text-align: left; }
-    body:has(.commerce-admin) .adminx .product-commerce-panel .spec-inline > label[data-column] > input { width: calc(6ch + 18px) !important; font-size: clamp(20px, 6.3vw, 24px) !important; }
+    /* 左右各半：兩格的文字同寬、輸入框同寬，與下一列的販售鈕、更多鈕切齊 */
+    body:has(.commerce-admin) .adminx .product-commerce-panel .spec-inline { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; gap: 10px !important; }
+    body:has(.commerce-admin) .adminx .product-commerce-panel .spec-inline > label[data-column] { display: grid !important; grid-template-columns: 30px minmax(0, 1fr); align-items: center; gap: 6px !important; width: 100%; min-width: 0; justify-self: stretch !important; }
+    body:has(.commerce-admin) .adminx .product-commerce-panel .spec-inline > label[data-column] > span { width: auto; min-width: 0; text-align: center; white-space: nowrap; }
+    body:has(.commerce-admin) .adminx .product-commerce-panel .spec-inline > label[data-column] > input { width: 100% !important; min-width: 0; font-size: clamp(20px, 6.3vw, 24px) !important; }
     body:has(.commerce-admin) .adminx .product-commerce-panel .spec-inline > fieldset.product-commerce-sale-options { display: grid !important; justify-self: stretch !important; }
     body:has(.commerce-admin) .adminx .product-commerce-panel .spec-inline > details.product-commerce-sku__extra > summary { justify-self: stretch !important; justify-content: center; }
   }
+
+  /* ── 規格表的「更多」：與單一規格相同的外框按鈕，展開後按鈕不移位 ── */
+  body:has(.commerce-admin) .adminx .product-commerce-table .product-commerce-sku:not(.is-simple) > .product-commerce-sku__extra { border-top: 0; padding: 0; }
+  body:has(.commerce-admin) .adminx .product-commerce-table .product-commerce-sku:not(.is-simple) > .product-commerce-sku__extra > summary { display: flex !important; align-items: center; justify-content: center; gap: 4px; width: 100%; height: 40px; min-height: 40px !important; margin: 0; padding: 0 14px !important; box-sizing: border-box; border: 1px solid #d5dfdd; border-radius: 9px; background: #fff; color: #375553; font-size: 14px !important; font-weight: 700; list-style: none; white-space: nowrap; cursor: pointer; }
+  body:has(.commerce-admin) .adminx .product-commerce-table .product-commerce-sku:not(.is-simple) > .product-commerce-sku__extra > summary::-webkit-details-marker { display: none; }
+  body:has(.commerce-admin) .adminx .product-commerce-table .product-commerce-sku:not(.is-simple) > .product-commerce-sku__extra > summary::before { content: none !important; }
+  body:has(.commerce-admin) .adminx .product-commerce-table .product-commerce-sku:not(.is-simple) > .product-commerce-sku__extra > summary::after { content: '\25BE'; color: #0f766e; font-size: 11px; transition: transform .2s; }
+  body:has(.commerce-admin) .adminx .product-commerce-table .product-commerce-sku:not(.is-simple) > .product-commerce-sku__extra[open] > summary::after { transform: rotate(180deg); }
+  body:has(.commerce-admin) .adminx .product-commerce-table .product-commerce-sku:not(.is-simple) > .product-commerce-sku__extra > .product-commerce-sku__extra-fields { padding: 10px 0 0; }
+  body:has(.commerce-admin) .adminx .product-commerce-sku__extra-fields input { height: 44px; border: 1px solid #cbd5e1; border-radius: 8px; }
+  /* ══ 銷售資訊：統一風格 ══ */
+  body:has(.commerce-admin) .adminx .product-commerce-panel { --sales-line: #cddcd8; --sales-tint: #e6f1ee; --sales-deep: #0f5f58; accent-color: #0f766e; }
+  /* 欄位標題與輸入框 */
+  body:has(.commerce-admin) .adminx .product-commerce-panel :is(.product-commerce-sku, .product-commerce-bulk, .product-sales-terms__row, .new-commerce, .product-commerce-sku__extra-fields) label > span,
+  body:has(.commerce-admin) .adminx .product-commerce-panel .product-price-tiers__heading > strong { color: #64748b; font-size: 13px !important; font-weight: 700; line-height: 1.3; }
+  body:has(.commerce-admin) .adminx .product-commerce-panel :is(.product-commerce-sku:not(.is-simple), .product-commerce-sku.is-simple, .product-commerce-bulk, .product-sales-terms__content, .new-commerce) input:is([type='number'], [type='text']) { height: 44px !important; min-height: 44px !important; padding: 0 10px !important; box-sizing: border-box; border: 1px solid var(--sales-line) !important; border-radius: 10px !important; background: #fff; box-shadow: none; }
+  body:has(.commerce-admin) .adminx .product-commerce-panel input:is([type='number'], [type='text']):focus { border-color: #0f766e !important; outline: 2px solid rgba(15, 118, 110, .18); outline-offset: 0; }
+  /* 販售／停售：一律分段鈕，綠＝販售、紅＝停售 */
+  body:has(.commerce-admin) .adminx .product-commerce-panel fieldset.product-commerce-sale-options { display: inline-grid !important; grid-template-columns: 1fr 1fr; gap: 0 !important; width: auto; height: 40px !important; min-height: 0 !important; margin: 0; padding: 2px !important; box-sizing: border-box; border: 1px solid var(--sales-line) !important; border-radius: 10px !important; background: #f1f5f4 !important; }
+  body:has(.commerce-admin) .adminx .product-commerce-panel fieldset.product-commerce-sale-options label { position: relative; display: flex !important; align-items: center; justify-content: center; min-width: 52px; height: 100% !important; min-height: 0 !important; padding: 0 10px !important; box-sizing: border-box; border-radius: 8px !important; background: transparent !important; box-shadow: none !important; color: #64748b !important; font-size: 14px !important; font-weight: 700; cursor: pointer; }
+  body:has(.commerce-admin) .adminx .product-commerce-panel fieldset.product-commerce-sale-options label input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  body:has(.commerce-admin) .adminx .product-commerce-panel fieldset.product-commerce-sale-options label:has(input[value='open']:checked) { background: #0f766e !important; color: #fff !important; }
+  body:has(.commerce-admin) .adminx .product-commerce-panel fieldset.product-commerce-sale-options label:has(input[value='stop']:checked) { background: #dc2626 !important; color: #fff !important; }
+  body:has(.commerce-admin) .adminx .product-commerce-panel fieldset.product-commerce-sale-options label:has(input:focus-visible) { outline: 2px solid #0f766e; outline-offset: 2px; }
+  /* 卡片：規格組合、批次設定、購買限制 */
+  body:has(.commerce-admin) .adminx .product-commerce-panel .product-commerce-table { border: 0 !important; border-radius: 0; background: transparent !important; box-shadow: none; }
+  body:has(.commerce-admin) .adminx .product-commerce-panel :is(.product-commerce-bulk-disclosure, details.product-sales-terms) { margin: 12px 0 0 !important; overflow: hidden; border: 1px solid var(--sales-line) !important; border-radius: 12px !important; background: #fff !important; box-shadow: 0 2px 6px rgba(28, 67, 70, .06); }
+  body:has(.commerce-admin) .adminx .product-commerce-panel :is(.product-commerce-bulk-disclosure, details.product-sales-terms) > summary { display: flex; align-items: center; min-height: 44px !important; padding: 0 12px !important; background: #fff; color: var(--sales-deep) !important; font-size: 14px !important; font-weight: 800; list-style: none; }
+  body:has(.commerce-admin) .adminx .product-commerce-panel :is(.product-commerce-bulk-disclosure, details.product-sales-terms) > summary::before { content: none !important; }
+  body:has(.commerce-admin) .adminx .product-commerce-panel :is(.product-commerce-bulk-disclosure, details.product-sales-terms) > summary::after { content: '\25BE'; margin-left: auto; color: #0f766e; font-size: 12px; transition: transform .2s; }
+  body:has(.commerce-admin) .adminx .product-commerce-panel details.product-sales-terms > summary small { margin-left: 8px; }
+  body:has(.commerce-admin) .adminx .product-commerce-panel :is(.product-commerce-bulk-disclosure, details.product-sales-terms)[open] > summary::after { transform: rotate(180deg); }
+  body:has(.commerce-admin) .adminx .product-commerce-panel :is(.product-commerce-bulk, details.product-sales-terms > .product-sales-terms__content) { padding: 12px !important; border-top: 1px solid #e3ecea; background: #fff !important; }
+  /* 分組標題與「規格 1」標題列同色 */
+  body:has(.commerce-admin) .adminx .product-commerce-panel .sku-group-head { min-height: 44px; margin: 12px 0 0; padding: 0 12px; box-sizing: border-box; border: 1px solid #cfe3de; border-radius: 12px; background: var(--sales-tint); color: var(--sales-deep); font-size: 14px; }
+  body:has(.commerce-admin) .adminx .product-commerce-panel .product-commerce-sku-heading { margin: 16px 0 0; color: var(--sales-deep); font-size: 15px; font-weight: 800; }
+  /* 新增類按鈕 */
+  body:has(.commerce-admin) .adminx .product-commerce-panel :is(button.product-variant-editor__add, .product-price-tiers__heading button) { height: 40px !important; min-height: 40px !important; padding: 0 14px !important; border: 1px dashed #7fb5ad !important; border-radius: 10px !important; background: #fff !important; color: #0f766e !important; font-size: 14px !important; font-weight: 700; }
+  body:has(.commerce-admin) .adminx .product-commerce-panel .product-sales-terms__row { align-items: end; }
+  body:has(.commerce-admin) .adminx .product-commerce-panel .product-sales-terms__row .product-price-tiers__heading { align-self: end; }
+  body:has(.commerce-admin) .adminx .product-commerce-panel .product-sales-terms__row .product-price-tiers__heading button { width: 100% !important; height: 44px !important; }
+  body:has(.commerce-admin) .adminx .product-commerce-panel .product-price-tiers__price { height: 44px; padding: 0 !important; border: 0 !important; background: transparent !important; }
+  body:has(.commerce-admin) .adminx .product-commerce-panel .product-sales-terms__row .product-price-tiers__heading { width: 100%; justify-items: stretch; justify-content: stretch; }
+  body:has(.commerce-admin) .adminx .product-commerce-panel .product-sales-terms__row .product-price-tiers__heading button { max-width: none !important; justify-self: stretch !important; }
+  /* 新增商品：不再多一層框，標題與編輯時相同 */
+  body:has(.commerce-admin) .adminx .product-commerce-panel .new-commerce { padding: 4px 0 0 !important; border: 0 !important; background: transparent !important; box-shadow: none !important; }
+  body:has(.commerce-admin) .adminx .product-commerce-panel .new-commerce > .new-commerce__title { padding-bottom: 12px; border-bottom: 1px solid #dfe9e6; color: #134e4a; font-size: 16px; font-weight: 400; }
+  body:has(.commerce-admin) .adminx .product-commerce-panel .product-price-tiers__remove { height: 44px; border-radius: 10px !important; }
+  body:has(.commerce-admin) .adminx .product-commerce-panel .product-commerce-bulk > button { min-height: 44px; border-radius: 10px !important; font-size: 15px; font-weight: 700; }
+  /* 電腦版規格表：依面板寬度縮放，不再超出被裁掉 */
+  @container product-commerce (min-width: 660px) {
+    body:has(.commerce-admin) .adminx .product-commerce-panel :is(.product-commerce-table__head, .product-commerce-sku:not(.is-simple)) { min-width: 0 !important; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, .8fr) !important; gap: 10px !important; padding-inline: 12px !important; box-sizing: border-box; }
+    body:has(.commerce-admin) .adminx .product-commerce-panel .product-commerce-list { grid-template-columns: minmax(0, 1fr); }
+    body:has(.commerce-admin) .adminx .product-commerce-panel .product-commerce-table__head { margin-top: 12px; border: 0; border-radius: 10px; background: #f1f5f4; }
+    body:has(.commerce-admin) .adminx .product-commerce-panel .product-commerce-table__head > :first-child { padding: 0; background: transparent; }
+    body:has(.commerce-admin) .adminx .product-commerce-panel .product-commerce-sku:not(.is-simple) { border: 1px solid var(--sales-line) !important; border-radius: 12px !important; background: #fff; }
+    body:has(.commerce-admin) .adminx .product-commerce-panel .product-commerce-sku__identity { padding: 0; justify-content: space-between; }
+    body:has(.commerce-admin) .adminx .product-commerce-panel .product-commerce-sku:not(.is-simple) > .product-commerce-sku__extra[open] { display: contents; }
+    body:has(.commerce-admin) .adminx .product-commerce-panel .product-commerce-sku:not(.is-simple) > .product-commerce-sku__extra[open]::details-content { display: contents; }
+    body:has(.commerce-admin) .adminx .product-commerce-panel .product-commerce-sku:not(.is-simple) > .product-commerce-sku__extra[open] > summary { grid-column: 4; grid-row: 1; }
+    body:has(.commerce-admin) .adminx .product-commerce-panel .product-commerce-sku:not(.is-simple) > .product-commerce-sku__extra[open] > .product-commerce-sku__extra-fields { grid-column: 1 / -1; grid-row: 2; padding: 0 0 4px; }
+  }
+  @container product-commerce (max-width: 659px) {
+    body:has(.commerce-admin) .adminx .product-commerce-panel .product-commerce-sku:not(.is-simple) { margin: 10px 0 0 !important; padding: 12px !important; border: 1px solid var(--sales-line) !important; border-radius: 12px !important; background: #fff; box-shadow: 0 2px 6px rgba(28, 67, 70, .06); }
+    body:has(.commerce-admin) .adminx .product-commerce-panel .product-commerce-sku:not(.is-simple) .product-commerce-sku__identity { padding-bottom: 0; border-bottom: 0; }
+  }
+  /* ══ 銷售資訊：統一風格（結束） ══ */
 </style>
