@@ -290,7 +290,7 @@ export async function placeOrderFromCart(
 		}
 
 		if (cvsStore && (await hasLiveProducts(prepared.map((line) => line.productId)))) {
-			throw new Error('活體與水草不寄送超商，請改選宅配');
+			throw new Error('購物車有僅限宅配的商品，無法超商取貨，請改選宅配');
 		}
 
 		// 折扣碼在交易內重新檢查（鎖住該折扣碼，避免同時下單超過次數上限）；免運門檻看折扣後金額

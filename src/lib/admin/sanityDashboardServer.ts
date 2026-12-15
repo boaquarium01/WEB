@@ -131,6 +131,7 @@ function mapProductRow(doc: Record<string, unknown>, b: ImageUrlBuilder) {
 			})
 			: doc.body,
 		enabled: doc.enabled,
+		homeDeliveryOnly: doc.homeDeliveryOnly === true,
 		sortOrder: doc.sortOrder,
 		featured: doc.featured,
 		featuredSortOrder: doc.featuredSortOrder,
@@ -167,6 +168,7 @@ const PRODUCT_FETCH = `*[_type == "product" && defined(slug.current)] | order(na
   excerpt,
   body,
   enabled,
+  homeDeliveryOnly,
   sortOrder,
   featured,
   featuredSortOrder,
@@ -450,6 +452,7 @@ export async function runSanityDashboardRequest(opts: {
 			if (data.supplier != null) patch.supplier = String(data.supplier).trim();
 			if (data.body != null) patch.body = bodyToPortable(data.body);
 			if (data.enabled != null) patch.enabled = data.enabled;
+			if (typeof data.homeDeliveryOnly === 'boolean') patch.homeDeliveryOnly = data.homeDeliveryOnly;
 			if (data.sortOrder != null) patch.sortOrder = Number(data.sortOrder);
 			if (data.featured != null) patch.featured = data.featured;
 			if (data.featuredSortOrder != null) patch.featuredSortOrder = Number(data.featuredSortOrder);
@@ -544,7 +547,7 @@ export async function runSanityDashboardRequest(opts: {
 				await mut.commit();
 			}
 			const doc = await client.fetch(
-`*[_id == $id][0]{ _id, name, slug, supplier, excerpt, body, enabled, sortOrder, featured, featuredSortOrder, heroSpotlight, heroSpotlightActivatedAt, seoTitle, seoKeywords, seoDescription, image, gallery, specificationsEnabled, specifications[]{ _key, name, order, options[]{ _key, name, order, image } }, variants[]{ _key, optionIds }, "category": category->{ _id, name, "slug": slug.current } }`,
+`*[_id == $id][0]{ _id, name, slug, supplier, excerpt, body, enabled, homeDeliveryOnly, sortOrder, featured, featuredSortOrder, heroSpotlight, heroSpotlightActivatedAt, seoTitle, seoKeywords, seoDescription, image, gallery, specificationsEnabled, specifications[]{ _key, name, order, options[]{ _key, name, order, image } }, variants[]{ _key, optionIds }, "category": category->{ _id, name, "slug": slug.current } }`,
 				{ id }
 			);
 			return { status: 200, body: { data: mapProductRow(doc as Record<string, unknown>, b) } };
@@ -568,6 +571,7 @@ export async function runSanityDashboardRequest(opts: {
 			excerpt: data.excerpt ?? '',
 			body: bodyToPortable(data.body),
 			enabled: data.enabled !== false,
+			homeDeliveryOnly: data.homeDeliveryOnly === true,
 			sortOrder: Number(data.sortOrder) || 1679615,
 			featured: Boolean(data.featured),
 			featuredSortOrder: data.featuredSortOrder != null ? Number(data.featuredSortOrder) : undefined,
@@ -583,7 +587,7 @@ export async function runSanityDashboardRequest(opts: {
 
 		const created = await client.create(doc as { _type: string; [key: string]: unknown });
 		const row = await client.fetch(
-			`*[_id == $id][0]{ _id, name, slug, supplier, excerpt, body, enabled, sortOrder, featured, featuredSortOrder, heroSpotlight, heroSpotlightActivatedAt, seoTitle, seoKeywords, seoDescription, image, gallery, specificationsEnabled, specifications[]{ _key, name, order, options[]{ _key, name, order, image } }, variants[]{ _key, optionIds }, "category": category->{ _id, name, "slug": slug.current } }`,
+			`*[_id == $id][0]{ _id, name, slug, supplier, excerpt, body, enabled, homeDeliveryOnly, sortOrder, featured, featuredSortOrder, heroSpotlight, heroSpotlightActivatedAt, seoTitle, seoKeywords, seoDescription, image, gallery, specificationsEnabled, specifications[]{ _key, name, order, options[]{ _key, name, order, image } }, variants[]{ _key, optionIds }, "category": category->{ _id, name, "slug": slug.current } }`,
 			{ id: created._id }
 		);
 		return { status: 201, body: { data: mapProductRow(row as Record<string, unknown>, b) } };

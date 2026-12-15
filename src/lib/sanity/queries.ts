@@ -16,6 +16,7 @@ export const PRODUCT_PROJECTION = /* groq */ `
   excerpt,
   body,
   enabled,
+  homeDeliveryOnly,
   sortOrder,
   featured,
   featuredSortOrder,

@@ -74,14 +74,14 @@ export async function recordLogisticsStatus(params: Record<string, string>): Pro
 }
 
 /**
- * 購物車是否含「僅限宅配」的商品：看商品分類的「活體／水草（僅限宅配）」開關（後台分類設定）。
+ * 購物車是否含「僅限宅配」的商品：看商品分類的「活體／水草（僅限宅配）」開關，或商品本身的「僅限宅配」開關。
  * 讀不到分類時保守視為僅限宅配，避免活體被寄到超商。
  */
 export async function hasLiveProducts(productIds: string[]): Promise<boolean> {
 	return (await liveProductIds(productIds)).size > 0;
 }
 
-/** 回傳屬於「僅限宅配」分類的商品 id（資料庫 id）；讀不到分類的商品也算在內 */
+/** 回傳「僅限宅配」的商品 id（資料庫 id）；讀不到分類的商品也算在內 */
 export async function liveProductIds(productIds: string[]): Promise<Set<string>> {
 	const unique = [...new Set(productIds)];
 	if (!unique.length) return new Set();
@@ -89,7 +89,7 @@ export async function liveProductIds(productIds: string[]): Promise<Set<string>>
 	const sanityIds = rows.map((row) => row.sanityId).filter((id): id is string => Boolean(id));
 	const docs = sanityIds.length
 		? await getSanityClient().withConfig({ useCdn: false }).fetch<Array<{ _id: string; live: boolean | null }>>(
-			`*[_type == "product" && _id in $ids]{ _id, "live": category->isLive }`,
+			`*[_type == "product" && _id in $ids]{ _id, "live": category->isLive == true || homeDeliveryOnly == true }`,
 			{ ids: sanityIds },
 		)
 		: [];

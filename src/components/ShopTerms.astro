@@ -26,7 +26,7 @@ const PHONE = '03-402-8721';
 		<h2><i class="fa-solid fa-truck-fast" aria-hidden="true"></i>運費</h2>
 		<ol>
 			<li><strong>黑貓宅配</strong>（台灣本島）：運費 <strong>NT$ {home.fee}</strong>{home.free !== null && <>，單筆商品金額滿 <strong>NT$ {money(home.free)}</strong> 免運</>}。</li>
-			{cvs && <li><strong>超商取貨</strong>（{cvsNames}）：運費 <strong>NT$ {cvs.fee}</strong>{cvs.free !== null && <>，單筆商品金額滿 <strong>NT$ {money(cvs.free)}</strong> 免運</>}。<strong>活體與水草僅限宅配</strong>，購物車有活體或水草時只能選宅配。</li>}
+			{cvs && <li><strong>超商取貨</strong>（{cvsNames}）：運費 <strong>NT$ {cvs.fee}</strong>{cvs.free !== null && <>，單筆商品金額滿 <strong>NT$ {money(cvs.free)}</strong> 免運</>}。<strong>活體、水草與商品頁標示「僅限宅配」的大型商品僅限宅配</strong>，購物車有這些商品時只能選宅配。</li>}
 			<li>離島（澎湖、金門、馬祖、綠島、蘭嶼等）運費另計，下單後我們會以電話或 LINE 與您確認運費，確認後再付款。</li>
 			<li>魚缸、冷水機、長燈具等大型或易碎商品需單獨包裝，若運費與網站計算不同，會先與您聯繫確認。</li>
 		</ol>

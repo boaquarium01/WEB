@@ -1,6 +1,6 @@
 /**
  * 購物車免運提示（伺服器與瀏覽器共用）：一條進度條，超商門檻是中途的刻度，宅配門檻是終點。
- * 有活體／水草（僅限宅配）時只看宅配。
+ * 有僅限宅配商品（活體、水草、大型商品）時只看宅配。
  */
 export type ShipThresholds = { cvs: number | null; home: number | null };
 
@@ -19,7 +19,7 @@ export function shipHintState(subtotal: number, t: ShipThresholds, homeOnly: boo
 	} else if (cvs !== null) {
 		text = `再買 ${money(cvs - subtotal)} 超商免運・${money((t.home ?? cvs) - subtotal)} 宅配免運`;
 	} else if (t.home !== null) {
-		text = `再買 ${money(t.home - subtotal)} 宅配免運${homeOnly && t.cvs !== null ? '（活體／水草僅限宅配）' : ''}`;
+		text = `再買 ${money(t.home - subtotal)} 宅配免運${homeOnly && t.cvs !== null ? '（含僅限宅配商品）' : ''}`;
 	} else {
 		text = '';
 	}

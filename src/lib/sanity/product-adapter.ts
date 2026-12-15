@@ -114,6 +114,7 @@ export function adaptSanityProduct(doc: SanityProductDocument): ProductContent {
 		excerpt: doc.excerpt?.trim() || null,
 		body: doc.body,
 		isEnabled: doc.enabled !== false,
+		homeDeliveryOnly: doc.homeDeliveryOnly === true,
 		sortOrder: doc.sortOrder ?? 0,
 		featured: Boolean(doc.featured),
 		heroSpotlight: Boolean(doc.heroSpotlight),

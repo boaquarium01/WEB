@@ -88,7 +88,7 @@ export async function takeSnapshot(path: string, f: Fields): Promise<Snapshot | 
 		if (id === 'batch-sort-order') return { values: {}, full: fingerprint(await client.fetch(`*[_type == "product"] | order(_id){ _id, sortOrder }`)) };
 		if (m[1] === 'products') {
 			const doc = await client.fetch<Record<string, unknown> | null>(
-				`*[_id == $id][0]{ name, "slug": slug.current, excerpt, body, enabled, featured, heroSpotlight, sortOrder, seoTitle, seoKeywords, seoDescription, "category": category->name, supplier, "imageIds": [image.asset._ref] + coalesce(gallery[].asset._ref, []), "optionImageIds": specifications[].options[].image.asset._ref, specificationsEnabled, "specs": specifications[]{ name, "options": options[].name }, "full": @ }`,
+				`*[_id == $id][0]{ name, "slug": slug.current, excerpt, body, enabled, homeDeliveryOnly, featured, heroSpotlight, sortOrder, seoTitle, seoKeywords, seoDescription, "category": category->name, supplier, "imageIds": [image.asset._ref] + coalesce(gallery[].asset._ref, []), "optionImageIds": specifications[].options[].image.asset._ref, specificationsEnabled, "specs": specifications[]{ name, "options": options[].name }, "full": @ }`,
 				{ id },
 			);
 			if (!doc) return { values: {} };
@@ -98,7 +98,7 @@ export async function takeSnapshot(path: string, f: Fields): Promise<Snapshot | 
 				full: fingerprint(doc.full),
 				values: {
 					品項全名: str(doc.name), 網址代號: str(doc.slug), 分類: str(doc.category), 短述: str(doc.excerpt), 內文: str(portableText(doc.body)),
-					上架: str(doc.enabled !== false), 主打商品: str(Boolean(doc.heroSpotlight)), 首頁熱銷: str(Boolean(doc.featured)), 分類內排序: str(doc.sortOrder),
+					上架: str(doc.enabled !== false), 僅限宅配: str(Boolean(doc.homeDeliveryOnly)), 主打商品: str(Boolean(doc.heroSpotlight)), 首頁熱銷: str(Boolean(doc.featured)), 分類內排序: str(doc.sortOrder),
 					供應廠商: str(doc.supplier), 圖片: imagesLabel(doc.imageIds), 規格選項圖片: imagesLabel(doc.optionImageIds), 規格: doc.specificationsEnabled ? str(specs) : '單一規格',
 					'SEO 標題': str(doc.seoTitle), 'SEO 關鍵字': str(doc.seoKeywords), 'SEO 描述': str(doc.seoDescription),
 				},

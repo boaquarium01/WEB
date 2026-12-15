@@ -54,6 +54,8 @@ export type CatalogProductDetail = CatalogProductListItem & {
 	skus: CatalogSku[];
 	specifications: ProductContent['specifications'];
 	requiresManualConfirmation: boolean;
+	/** 商品本身設為僅限宅配 */
+	homeDeliveryOnly: boolean;
 	seoTitle: string | null;
 	seoDescription: string | null;
 	minimumPurchaseQuantity: number;
@@ -329,6 +331,7 @@ export async function getCatalogProductBySlug(
 			skus,
 			specifications: [],
 			requiresManualConfirmation: first.requiresManualConfirmation,
+			homeDeliveryOnly: false,
 			minimumPurchaseQuantity: first.minimumPurchaseQuantity,
 			priceTiers,
 			seoTitle: null,
@@ -369,6 +372,7 @@ export async function getCatalogProductBySlug(
 		specifications: content.specifications,
 		// 只看後台分類的「活體分類」開關，沒開就不顯示
 		requiresManualConfirmation: content.categoryIsLive === true,
+		homeDeliveryOnly: content.homeDeliveryOnly,
 		minimumPurchaseQuantity: first.minimumPurchaseQuantity,
 		priceTiers,
 		seoTitle: content.seoTitle,

@@ -48,6 +48,8 @@ export type SanityProductDocument = {
 	excerpt: string | null;
 	body: unknown[] | null;
 	enabled: boolean | null;
+	/** 僅限宅配（大型、易碎商品不提供超商取貨） */
+	homeDeliveryOnly?: boolean | null;
 	sortOrder: number | null;
 	featured: boolean | null;
 	featuredSortOrder: number | null;
@@ -85,6 +87,7 @@ export type ProductContent = {
 	excerpt: string | null;
 	body: unknown[] | null;
 	isEnabled: boolean;
+	homeDeliveryOnly: boolean;
 	sortOrder: number;
 	featured: boolean;
 	heroSpotlight: boolean;

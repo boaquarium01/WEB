@@ -115,6 +115,14 @@ export const productType = defineType({
       initialValue: true
     }),
     defineField({
+      name: 'homeDeliveryOnly',
+      title: '僅限宅配（不提供超商取貨）',
+      description: '大型或易碎商品請開啟；購物車有這項商品時只能選宅配',
+      type: 'boolean',
+      group: 'display',
+      initialValue: false
+    }),
+    defineField({
       name: 'heroSpotlight',
       title: '主打商品',
       description:

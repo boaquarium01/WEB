@@ -71,6 +71,14 @@
           "label": "狀態"
         }
       },
+      "homeDeliveryOnly": {
+        "edit": {
+          "label": "僅限宅配"
+        },
+        "list": {
+          "label": "僅限宅配"
+        }
+      },
       "featured": {
         "edit": {
           "label": "首頁熱銷"
@@ -191,6 +199,10 @@
     "enabled": {
       "type": "boolean",
       "default": true
+    },
+    "homeDeliveryOnly": {
+      "type": "boolean",
+      "default": false
     },
     "heroSpotlight": {
       "type": "boolean",

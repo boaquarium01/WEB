@@ -199,6 +199,7 @@ const images = [...new Set([
 			{/* 沒有價格的商品：LINE 詢問按鈕放在說明文字下方、提醒上方 */}
 			{inquiryOnly && <a class="inquiry-box__btn inquiry-cta" href="https://lin.ee/nG8kcR2" target="_blank" rel="noopener"><i class="fa-brands fa-line" aria-hidden="true"></i>LINE 詢問商品</a>}
 			{product.requiresManualConfirmation && <p class="ref-note">活體商品：需要人工確認。</p>}
+			{product.homeDeliveryOnly && <p class="ref-note">此商品僅限宅配，不提供超商取貨。</p>}
 			<p class="ref-note">網站僅供參考，實際以門市與訂單確認為準。</p>
 		</section>
 	</article>
