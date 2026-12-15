@@ -2,6 +2,8 @@
 import type { PermissionKey } from '../lib/admin/permissions';
 /** Shared shell for the official website administration workspace. */
 import Layout from './Layout.astro';
+import AuditDrawer from '../components/admin/AuditDrawer.astro';
+import { AUDIT_SCOPES, auditScopeForPath } from '../lib/admin/audit';
 import { getAdminBasePath } from '../lib/admin/path';
 import { getAdminOrderStatusCounts } from '../lib/services/admin-orders';
 
@@ -47,6 +49,11 @@ const links = allLinks.filter((link) => {
 	const key = Object.entries(linkPermission).find(([suffix]) => link.href.split('?')[0].endsWith(suffix))?.[1];
 	return !key || permissions.has(key);
 });
+/** 這一頁的異動紀錄（沒有該頁權限就不顯示按鈕） */
+const auditScope = auditScopeForPath(path);
+const canSeeAudit = permissions.has(AUDIT_SCOPES[auditScope].permission);
+const auditOrder = path.match(/\/shop\/orders\/([^/]+)/)?.[1];
+const auditTarget = auditOrder ? `訂單 ${decodeURIComponent(auditOrder)}` : '';
 const tabLinks = links.slice(0, 3);
 const moreLinks = links.slice(3);
 const moreActive = moreLinks.some((link) => link.match(path));
@@ -61,12 +68,13 @@ const todayCompact = new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei',
 				<i class="fa-solid fa-angles-left collapse-button__icon" aria-hidden="true"></i>
 			</button>
 			<a href={shop} class="commerce-brand" title="水博館水族官方網站後台">
-				<span class="commerce-brand__mark"><i class="fa-solid fa-fish-fins" aria-hidden="true"></i></span>
+				<span class="commerce-brand__mark"><img src="/admin-mark.png" alt="" width="42" height="42" /></span>
 				<span class="commerce-brand__text"><strong>水博館水族</strong><small>官方網站後台</small></span>
 			</a>
 			<div class="commerce-sidebar__context">
 				<span class="commerce-sidebar__date"><i class="fa-regular fa-calendar" aria-hidden="true"></i><span class="commerce-sidebar__date-full">{today}</span><span class="commerce-sidebar__date-compact">{todayCompact}</span></span>
 				<span class="commerce-sidebar__user"><span class="commerce-user__avatar">{String(user?.name ?? user?.email ?? '管').slice(0, 1).toUpperCase()}</span><strong>{user?.name ?? user?.email ?? '管理員'}</strong></span>
+				{canSeeAudit && <AuditDrawer scope={auditScope} target={auditTarget} />}
 			</div>
 			<div class="commerce-nav-wrap">
 				<button id="commerceNavScrollStart" class="commerce-nav-scroll-start" type="button" aria-label="導覽向左捲動" title="導覽向左捲動" hidden><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
@@ -346,6 +354,29 @@ const todayCompact = new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei',
 		.commerce-main textarea {
 			font-size: 16px !important;
 		}
+	}
+
+	/* 品牌圖示：後台專用（魚＋葉＋齒輪） */
+	.commerce-brand .commerce-brand__mark { overflow: hidden; border: 1px solid var(--commerce-line); background: #fff; box-shadow: 0 3px 10px rgba(28, 67, 70, 0.08); box-sizing: border-box; }
+	.commerce-brand__mark img { display: block; width: 100%; height: 100%; object-fit: contain; }
+	/* 手機頂部：左 圖示＋店名，右 頭像＋（姓名／日期）＋異動紀錄，兩側都是兩行、等高 */
+	@media (max-width: 800px) {
+		.commerce-admin .commerce-sidebar { padding-right: max(12px, env(safe-area-inset-right, 0px)); padding-left: max(12px, env(safe-area-inset-left, 0px)); }
+		.commerce-sidebar .commerce-brand { gap: 10px; padding: 0; }
+		.commerce-sidebar .commerce-brand__mark { width: 40px; height: 40px; border-radius: 12px; }
+		.commerce-sidebar .commerce-brand__text { gap: 3px; line-height: 1.2; }
+		.commerce-sidebar .commerce-sidebar__context { display: grid; grid-template-columns: auto auto auto; grid-template-rows: auto auto; align-items: center; justify-content: end; gap: 3px 8px; }
+		.commerce-sidebar .commerce-sidebar__user { display: contents; }
+		.commerce-sidebar .commerce-user__avatar { grid-column: 1; grid-row: 1 / 3; width: 32px; height: 32px; }
+		.commerce-sidebar .commerce-sidebar__user strong { grid-column: 2; grid-row: 1; max-width: 76px; overflow: hidden; font-size: 13px; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+		.commerce-sidebar .commerce-sidebar__date { grid-column: 2; grid-row: 2; font-size: 11px; line-height: 1.2; }
+		.commerce-sidebar .commerce-sidebar__date > i { display: none; }
+		.commerce-sidebar .commerce-sidebar__context > .audit-open { grid-column: 3; grid-row: 1 / 3; width: 40px; height: 40px; border-radius: 12px; font-size: 15px; }
+	}
+
+	/* iPhone 點輸入框時，字小於 16px 會自動放大畫面：手機一律 16px */
+	@media (max-width: 860px), (pointer: coarse) {
+		body:has(.commerce-admin) :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']), select, textarea, [contenteditable='true']) { font-size: 16px !important; }
 	}
 </style>
 

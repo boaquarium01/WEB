@@ -2,9 +2,10 @@ import { defineArrayMember, defineField, defineType } from 'sanity';
 import { HeroSpotlightToggle } from '../components/HeroSpotlightToggle';
 
 const SLUG_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
-const SLUG_LEN = 4;
+/** 與官網後台一致：5 碼，共 36^5＝60,466,176 種 */
+const SLUG_LEN = 5;
 
-/** Studio 新建文件時初始 slug：小寫英文 + 數字，共 36^SLUG_LEN 種 */
+/** Studio 新建文件時初始 slug：小寫英文 + 數字，共 36^SLUG_LEN 種（Sanity 會再檢查是否重複） */
 function randomProductSlug(): string {
   return Array.from({ length: SLUG_LEN }, () => SLUG_ALPHABET[Math.floor(Math.random() * SLUG_ALPHABET.length)]).join(
     ''
@@ -12,10 +13,10 @@ function randomProductSlug(): string {
 }
 
 /**
- * 與 4 碼 slug 符號空間一致：每位 36 種、共 4 位 → 36^4 種組合，此處用「序號上限」36^4 - 1 作預設，
+ * 排序預設值固定用 36^4 - 1（1,679,615），與 slug 碼數無關，
  * 比一般手填 1、2、3… 都大，新建商品預設排在該分類最後（仍可比此值更大以微調）。
  */
-const SORT_ORDER_DEFAULT_LAST = 36 ** SLUG_LEN - 1;
+const SORT_ORDER_DEFAULT_LAST = 36 ** 4 - 1;
 
 function defaultCategorySortOrderStudio(): number {
   return SORT_ORDER_DEFAULT_LAST;

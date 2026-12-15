@@ -4,8 +4,8 @@ import { getAdminRoleForUser } from './lib/services/admin-users';
 import { getAuth } from './lib/auth';
 import { getCustomerByUserId } from './lib/services/customer';
 import { ALL_PERMISSIONS, getPartnerPermissions, permissionForPath, permissionLabel } from './lib/admin/permissions';
-import { readRequestFields, writeAuditLog } from './lib/admin/audit';
-import { diffSnapshots, takeSnapshot } from './lib/admin/audit-snapshot';
+import { isReadOnlyRequest, readRequestFields, writeAuditLog } from './lib/admin/audit';
+import { diffSnapshots, isUnchanged, takeSnapshot } from './lib/admin/audit-snapshot';
 
 const PUBLIC_ACCOUNT_PATHS = new Set([
 	'/account/login',
@@ -144,19 +144,25 @@ export const onRequest = defineMiddleware(async (context, next) => {
 		return context.redirect('/account');
 	}
 
-	// 後台的寫入請求（新增、修改、刪除…）自動寫入操作紀錄
+	// 後台真的改到資料的操作（新增、修改、刪除…）自動寫入異動紀錄
 	const isAdminWrite = (isAdminArea || path === '/api/admin' || path.startsWith('/api/admin/')) && !['GET', 'HEAD', 'OPTIONS'].includes(context.request.method) && !path.endsWith('/login') && context.locals.isAdmin;
 	if (!isAdminWrite) return next();
 	const fields = await readRequestFields(context.request);
+	if (isReadOnlyRequest(path, fields)) return next();
 	// 修改前先拍一次快照，修改後再拍一次，比對出前後值（讀不到就只記動作）
 	const before = await takeSnapshot(path, fields).catch(() => null);
 	const response = await next();
+	if (response.status >= 400) return response; // 失敗＝沒有改到資料
 	const user = context.locals.user!;
 	const log = (async () => {
-		const after = before || response.status < 400 ? await takeSnapshot(path, fields).catch(() => null) : null;
+		const after = await takeSnapshot(path, fields).catch(() => null);
+		if (isUnchanged(before, after)) return; // 存檔但內容沒變
+		const changes = diffSnapshots(before, after);
+		// 有改到但不在顯示欄位裡（或讀不到前後值）：仍標明有修改，不漏記
+		if (!changes.length && (before || after || /^\/api\/admin\/(sanity-dashboard|product-commerce)/.test(path))) changes.push({ f: '內容', b: '—', a: '已修改' });
 		await writeAuditLog({
 			actorEmail: user.email, actorName: user.name ?? null, role: context.locals.adminRole ?? 'staff', path, method: context.request.method, status: response.status, fields,
-			changes: diffSnapshots(before, after), target: after?.target || before?.target,
+			changes, target: after?.target || before?.target,
 		});
 	})().catch((error) => console.error('[audit] 寫入失敗', error));
 	const cfContext = (context.locals as { cfContext?: { waitUntil(promise: Promise<unknown>): void } }).cfContext;

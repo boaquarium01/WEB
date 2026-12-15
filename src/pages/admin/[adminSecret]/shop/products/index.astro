@@ -5,6 +5,8 @@ import { listAdminSkus, updateSkuCommerceSettings } from '../../../../../lib/ser
 import { getAdminBasePath } from '../../../../../lib/admin/path';
 import { listInventoryMovements } from '../../../../../lib/services/inventory';
 import { listCatalogCategories } from '../../../../../lib/services/catalog';
+import ProductListOptions from '../../../../../components/admin/ProductListOptions.astro';
+import { DEFAULT_PRODUCT_SORT, PRODUCT_SORT_OPTIONS, PRODUCT_STATUS_OPTIONS, type ProductSort, type ProductStatus } from '../../../../../lib/admin/product-list-options';
 
 export const prerender = false;
 
@@ -39,19 +41,9 @@ const [rows, cmsCategories] = await Promise.all([listAdminSkus(), listCatalogCat
 const query = Astro.url.searchParams.get('q')?.trim() ?? '';
 const category = Astro.url.searchParams.get('category')?.trim() ?? '';
 const statusParam = Astro.url.searchParams.get('status') ?? 'all';
-const allowedStatuses = ['all', 'enabled', 'disabled', 'sellable', 'unsellable'];
-const status = allowedStatuses.includes(statusParam) ? statusParam : 'all';
-const sortChoices = ['default', 'name-asc', 'price-asc', 'price-desc', 'stock-asc', 'stock-desc'] as const;
-const requestedSort = Astro.url.searchParams.get('sort') ?? '';
-const legacySort = Astro.url.searchParams.get('sort') ?? 'name';
-const legacyDirection = Astro.url.searchParams.get('direction') === 'desc' ? 'desc' : 'asc';
-const legacySortChoice = legacySort === 'price' || legacySort === 'stock' ? `${legacySort}-${legacyDirection}` : 'default';
-const sortChoice = sortChoices.includes(requestedSort as (typeof sortChoices)[number])
-	? requestedSort as (typeof sortChoices)[number]
-	: legacySortChoice;
-const [sortKey, direction] = sortChoice === 'default'
-	? ['name', 'asc'] as const
-	: sortChoice.split('-') as ['name' | 'price' | 'stock', 'asc' | 'desc'];
+const status: ProductStatus = PRODUCT_STATUS_OPTIONS.find((option) => option.value === statusParam)?.value ?? 'all';
+const sortParam = Astro.url.searchParams.get('sort') ?? '';
+const sortChoice: ProductSort = PRODUCT_SORT_OPTIONS.find((option) => option.value === sortParam)?.value ?? DEFAULT_PRODUCT_SORT;
 const requestedPage = Number.parseInt(Astro.url.searchParams.get('page') ?? '1', 10);
 const needle = query.toLocaleLowerCase('zh-Hant');
 const productCategorySlugs = new Set(rows.map((row) => row.productType).filter(Boolean));
@@ -68,16 +60,24 @@ const filteredRows = rows.filter((row) => {
 		|| (status === 'enabled' && productEnabled)
 		|| (status === 'disabled' && !productEnabled)
 		|| (status === 'sellable' && row.saleEnabled)
-		|| (status === 'unsellable' && !row.saleEnabled);
+		|| (status === 'unsellable' && !row.saleEnabled)
+		|| (status === 'no-price' && row.sellingPrice <= 0)
+		|| (status === 'no-stock' && row.onHand === 0);
 	return matchesQuery && (!category || row.productType === category) && matchesStatus;
 });
-const sortedRows = [...filteredRows].sort((a, b) => {
-	let comparison = 0;
-	if (sortKey === 'price') comparison = a.sellingPrice - b.sellingPrice;
-	else if (sortKey === 'stock') comparison = (a.onHand < 0 ? Number.POSITIVE_INFINITY : a.onHand) - (b.onHand < 0 ? Number.POSITIVE_INFINITY : b.onHand);
-	else comparison = a.productName.localeCompare(b.productName, 'zh-Hant');
-	return (direction === 'desc' ? -comparison : comparison) || a.productName.localeCompare(b.productName, 'zh-Hant');
-});
+const categoryOrder = new Map(cmsCategories.map((item, index) => [item.slug, index]));
+const stockValue = (row: (typeof rows)[number]) => (row.onHand < 0 ? Number.MAX_SAFE_INTEGER : row.onHand);
+const compareRows: Record<ProductSort, (x: (typeof rows)[number], y: (typeof rows)[number]) => number> = {
+	'updated-desc': (x, y) => y.updatedAt.getTime() - x.updatedAt.getTime(),
+	default: (x, y) => (categoryOrder.get(x.productType) ?? 9999) - (categoryOrder.get(y.productType) ?? 9999),
+	'name-asc': () => 0,
+	// 沒有價格的排最後（與商品頁一致）
+	'price-asc': (x, y) => (x.sellingPrice || Number.MAX_SAFE_INTEGER) - (y.sellingPrice || Number.MAX_SAFE_INTEGER),
+	'price-desc': (x, y) => y.sellingPrice - x.sellingPrice,
+	'stock-asc': (x, y) => stockValue(x) - stockValue(y),
+	'stock-desc': (x, y) => stockValue(y) - stockValue(x),
+};
+const sortedRows = [...filteredRows].sort((x, y) => compareRows[sortChoice](x, y) || x.productName.localeCompare(y.productName, 'zh-Hant'));
 const pageSize = 25;
 const totalPages = Math.max(1, Math.ceil(sortedRows.length / pageSize));
 const currentPage = Number.isFinite(requestedPage) ? Math.min(Math.max(requestedPage, 1), totalPages) : 1;
@@ -90,7 +90,7 @@ const pageHref = (page: number) => {
 	if (query) params.set('q', query);
 	if (category) params.set('category', category);
 	if (status !== 'all') params.set('status', status);
-	if (sortChoice !== 'default') params.set('sort', sortChoice);
+	if (sortChoice !== DEFAULT_PRODUCT_SORT) params.set('sort', sortChoice);
 	params.set('page', String(page));
 	return `${base}/shop/products?${params.toString()}#products-list`;
 };
@@ -98,11 +98,11 @@ const pageHref = (page: number) => {
 
 <AdminLayout title="價格／庫存｜水博館水族官方網站後台">
 	<header class="head page-heading">
-		<div class="heading-row"><h1>價格與庫存明細</h1><div class="heading-actions"><a class="commerce-back-link" href={`${base}/dashboard?model=product`}><i class="fa-solid fa-arrow-left" aria-hidden="true"></i>商品</a><span class="summary-pill">共 {productCount} 件 <i>·</i> {sellingProductCount} 件販售中</span><button class="movement-link" type="button" aria-label="異動紀錄" title="異動紀錄" aria-controls="inventory-movements" aria-expanded="false"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i></button></div></div>
+		<div class="heading-row"><h1>價格與庫存明細</h1><div class="heading-actions"><a class="commerce-back-link" href={`${base}/dashboard?model=product`}><i class="fa-solid fa-arrow-left" aria-hidden="true"></i>商品</a><span class="summary-pill">共 {productCount} 件 <i>·</i> {sellingProductCount} 件販售中</span><button class="movement-link" type="button" aria-label="庫存進出明細" title="庫存進出明細" aria-controls="inventory-movements" aria-expanded="false"><i class="fa-solid fa-right-left" aria-hidden="true"></i></button></div></div>
 		<form class="product-filters" method="get" action={`${base}/shop/products`}>
 			<label class="filter-category"><span class="sr-only">分類</span><select name="category" aria-label="分類" onchange="this.form.requestSubmit()"><option value="">分類</option>{categories.map((item) => <option value={item.slug} selected={category === item.slug}>{item.label || categoryLabels.get(item.slug) || '其他分類'}</option>)}</select></label>
-			<label class="filter-sort"><span class="sr-only">排序</span><select name="sort" aria-label="排序" onchange="this.form.requestSubmit()"><option value="default" selected={sortChoice === 'default'}>排序</option><option value="name-asc" selected={sortChoice === 'name-asc'}>名稱↑</option><option value="price-asc" selected={sortChoice === 'price-asc'}>價格↑</option><option value="price-desc" selected={sortChoice === 'price-desc'}>價格↓</option><option value="stock-asc" selected={sortChoice === 'stock-asc'}>庫存↑</option><option value="stock-desc" selected={sortChoice === 'stock-desc'}>庫存↓</option></select></label>
-			<label class="filter-status"><span class="sr-only">狀態</span><select name="status" aria-label="狀態" onchange="this.form.requestSubmit()"><option value="all" selected={status === 'all'}>狀態</option><option value="enabled" selected={status === 'enabled'}>上架</option><option value="disabled" selected={status === 'disabled'}>未上架</option><option value="sellable" selected={status === 'sellable'}>販售</option><option value="unsellable" selected={status === 'unsellable'}>禁售</option></select></label>
+			<label class="filter-sort"><span class="sr-only">排序</span><select name="sort" aria-label="排序" onchange="this.form.requestSubmit()"><ProductListOptions kind="sort" value={sortChoice} /></select></label>
+			<label class="filter-status"><span class="sr-only">狀態</span><select name="status" aria-label="狀態" onchange="this.form.requestSubmit()"><ProductListOptions kind="status" value={status} /></select></label>
 			<label class="search-field" for="product-search"><span class="sr-only">搜尋商品或規格</span><input id="product-search" type="search" name="q" value={query} placeholder="搜尋商品／規格" onchange="this.form.requestSubmit()" onkeydown="if(event.key==='Enter'){event.preventDefault();this.form.requestSubmit();}" /></label>
 		</form>
 	</header>
@@ -139,7 +139,7 @@ const pageHref = (page: number) => {
 	}
 
 	<details id="inventory-movements" class="movement-section">
-		<summary><span><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>庫存異動紀錄</span><small>最近 {movements.length} 筆</small><i class="fa-solid fa-chevron-down movement-chevron" aria-hidden="true"></i></summary>
+		<summary><span><i class="fa-solid fa-right-left" aria-hidden="true"></i>庫存進出明細</span><small>最近 {movements.length} 筆</small><i class="fa-solid fa-chevron-down movement-chevron" aria-hidden="true"></i></summary>
 		{movements.length === 0 ? <div class="empty"><strong>尚無異動</strong></div> : <div class="table-wrap movement-table"><table>
 			<thead><tr><th>時間</th><th>商品</th><th>地點</th><th>數量</th><th>庫存</th><th>說明</th></tr></thead>
 			<tbody>{movements.map((row) => <tr>

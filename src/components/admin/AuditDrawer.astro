@@ -1,0 +1,161 @@
+---
+/**
+ * 每個後台分頁共用的「異動紀錄」：按時鐘鈕從右側滑出，只列出這一頁的紀錄。
+ * 商品管理頁會跟著目前的分頁（促銷／商品／排序）切換，選了商品時預設只看那個商品。
+ */
+import type { AuditScope } from '../../lib/admin/audit';
+import { AUDIT_SCOPES } from '../../lib/admin/audit';
+
+interface Props {
+	scope: AuditScope;
+	/** 目前這一筆（例如訂單），有的話預設只看這一筆 */
+	target?: string;
+}
+const { scope, target = '' } = Astro.props;
+const labels = JSON.stringify(Object.fromEntries(Object.entries(AUDIT_SCOPES).map(([key, value]) => [key, value.label])));
+---
+<button type="button" class="audit-open" data-audit-open aria-haspopup="dialog" aria-label="異動紀錄" title="異動紀錄"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i></button>
+<dialog id="auditDrawer" class="audit-drawer" aria-labelledby="auditDrawerTitle" data-scope={scope} data-target={target} data-labels={labels}>
+	<div class="audit-drawer__body">
+		<header class="audit-drawer__head">
+			<h2 id="auditDrawerTitle">異動紀錄</h2>
+			<button type="button" class="audit-drawer__close" data-audit-close aria-label="關閉"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+		</header>
+		<div class="audit-drawer__tabs" data-audit-tabs hidden>
+			<button type="button" data-audit-only="1"></button>
+			<button type="button" data-audit-only="0">這一頁全部</button>
+		</div>
+		<ul class="audit-drawer__list" data-audit-list></ul>
+		<p class="audit-drawer__state" data-audit-state role="status"></p>
+		<button type="button" class="audit-drawer__more" data-audit-more hidden>載入更多</button>
+	</div>
+</dialog>
+
+<script>
+	type Row = { id: string; time: string; actor: string; owner: boolean; action: string; target: string; failed: boolean; changes: { f: string; b: string; a: string }[] };
+	const dialog = document.getElementById('auditDrawer') as HTMLDialogElement | null;
+	const opener = document.querySelector<HTMLButtonElement>('[data-audit-open]');
+	if (dialog && opener) {
+		const labels = JSON.parse(dialog.dataset.labels ?? '{}') as Record<string, string>;
+		const find = <T extends HTMLElement>(name: string) => dialog.querySelector<T>(`[data-audit-${name}]`)!;
+		const list = find<HTMLUListElement>('list'), state = find('state'), more = find<HTMLButtonElement>('more'), tabs = find('tabs');
+		const title = dialog.querySelector('h2')!;
+		const fmt = new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+		let scope = '', target = '', only = false, page = 1, run = 0;
+
+		/** 商品管理頁的分頁由畫面狀態決定，其他頁固定 */
+		const context = () => {
+			const root = document.querySelector<HTMLElement>('.adminx');
+			if (!root) return { scope: dialog.dataset.scope ?? '', target: dialog.dataset.target ?? '' };
+			if (root.dataset.productSortMode === '1' || root.dataset.categorySortMode === '1' || root.dataset.model === 'category') return { scope: 'sorting', target: '' };
+			return { scope: root.dataset.model === 'promotion' ? 'promotions' : 'products', target: root.dataset.currentName ?? '' };
+		};
+		const el = (tag: string, className: string, text = '') => { const node = document.createElement(tag); node.className = className; node.textContent = text; return node; };
+		const icon = (name: string) => { const i = document.createElement('i'); i.className = `fa-solid ${name}`; i.setAttribute('aria-hidden', 'true'); return i; };
+		const rowEl = (row: Row) => {
+			const item = el('li', 'audit-row');
+			const head = el('div', 'audit-row__head');
+			head.append(el('strong', '', row.action), el('time', '', fmt.format(new Date(row.time))));
+			item.append(head);
+			if (row.target && !only) item.append(el('span', 'audit-row__target', row.target));
+			const who = el('small', 'audit-row__who', row.actor);
+			who.append(el('span', row.owner ? 'is-owner' : '', row.owner ? '總管理員' : '夥伴'));
+			if (row.failed) who.append(el('span', 'is-failed', '失敗'));
+			item.append(who);
+			if (row.changes.length) {
+				const changes = el('ul', 'audit-row__changes');
+				row.changes.forEach((change) => {
+					const line = el('li', '');
+					line.append(el('b', '', change.f), el('del', '', change.b || '（空白）'), icon('fa-arrow-right'), el('ins', '', change.a || '（空白）'));
+					changes.append(line);
+				});
+				item.append(changes);
+			}
+			return item;
+		};
+		const load = async (reset: boolean) => {
+			const current = ++run;
+			if (reset) { page = 1; list.replaceChildren(); }
+			tabs.querySelectorAll<HTMLButtonElement>('button').forEach((button) => button.setAttribute('aria-pressed', String((button.dataset.auditOnly === '1') === only)));
+			more.hidden = true; state.hidden = false; state.textContent = '讀取中…';
+			try {
+				const params = new URLSearchParams({ scope, page: String(page) });
+				if (only && target) params.set('target', target);
+				const response = await fetch(`/api/admin/audit?${params}`, { headers: { accept: 'application/json' } });
+				const data = await response.json();
+				if (current !== run) return;
+				if (!response.ok) throw new Error(data.error || '讀取失敗');
+				(data.rows as Row[]).forEach((row) => list.append(rowEl(row)));
+				state.textContent = list.childElementCount ? '' : '目前沒有異動紀錄';
+				state.hidden = Boolean(list.childElementCount);
+				more.hidden = !data.hasMore;
+			} catch (error) {
+				if (current === run) state.textContent = error instanceof Error ? error.message : '讀取失敗，請稍後再試';
+			}
+		};
+		opener.addEventListener('click', () => {
+			({ scope, target } = context());
+			only = Boolean(target);
+			title.textContent = `${labels[scope] ?? ''}異動紀錄`;
+			tabs.hidden = !target;
+			tabs.querySelector('[data-audit-only="1"]')!.textContent = target ? `只看「${target}」` : '';
+			dialog.showModal();
+			void load(true);
+		});
+		tabs.addEventListener('click', (event) => {
+			const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-audit-only]');
+			if (!button) return;
+			only = button.dataset.auditOnly === '1';
+			void load(true);
+		});
+		more.addEventListener('click', () => { page += 1; void load(false); });
+		find('close').addEventListener('click', () => dialog.close());
+		dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
+	}
+</script>
+
+<style is:global>
+	.audit-open { flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 1px solid var(--commerce-line); border-radius: 10px; background: #fff; color: var(--commerce-primary-dark); font-size: 14px; cursor: pointer; }
+	/* 電腦版側欄：放在使用者名稱右邊，不另占一列；收合時置中 */
+	@media (min-width: 861px) {
+		.commerce-sidebar__context { position: relative; }
+		.commerce-admin:not([data-sidebar-collapsed='true']) .commerce-sidebar__context > .audit-open { position: absolute; right: 12px; bottom: 10px; }
+		.commerce-admin[data-sidebar-collapsed='true'] .commerce-sidebar__context { display: grid; justify-items: center; height: auto !important; min-height: 0; overflow: visible !important; }
+		.commerce-admin[data-sidebar-collapsed='true'] .commerce-sidebar__date { display: none; }
+		.commerce-admin[data-sidebar-collapsed='true'] .commerce-sidebar__context > .audit-open { margin-top: 8px; }
+	}
+	.audit-open:hover { background: var(--commerce-primary-soft); }
+	.audit-open:focus-visible { outline: 2px solid var(--commerce-primary); outline-offset: 2px; }
+	.audit-drawer { width: min(420px, 100vw); max-width: none; height: 100dvh; max-height: none; margin: 0 0 0 auto; padding: 0; border: 0; background: #fff; color: var(--commerce-ink, #1f2d2c); box-shadow: -18px 0 50px rgba(20, 45, 45, .18); }
+	.audit-drawer[open] { animation: audit-in .2s ease-out; }
+	.audit-drawer::backdrop { background: rgba(20, 40, 40, .38); }
+	@keyframes audit-in { from { transform: translateX(32px); opacity: 0; } }
+	@media (prefers-reduced-motion: reduce) { .audit-drawer[open] { animation: none; } }
+	.audit-drawer__body { display: flex; flex-direction: column; gap: 12px; height: 100%; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; padding: max(16px, env(safe-area-inset-top, 0px)) 16px max(20px, env(safe-area-inset-bottom, 0px)); }
+	.audit-drawer__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+	.audit-drawer__head h2 { margin: 0; font-size: 19px; }
+	.audit-drawer__close { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: #f2f5f4; color: #52676b; font-size: 16px; cursor: pointer; }
+	.audit-drawer__tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+	.audit-drawer__tabs[hidden] { display: none; }
+	.audit-drawer__tabs button { max-width: 100%; min-height: 36px; padding: 6px 12px; overflow: hidden; border: 1px solid var(--commerce-line); border-radius: 999px; background: #fff; color: #52676b; font: inherit; font-size: 13px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+	.audit-drawer__tabs button[aria-pressed='true'] { border-color: var(--commerce-primary); background: var(--commerce-primary); color: #fff; }
+	.audit-drawer__list { display: grid; margin: 0; padding: 0; list-style: none; }
+	.audit-drawer__state { margin: 0; padding: 18px 0; color: #73868a; font-size: 14px; text-align: center; }
+	.audit-drawer__more { flex: none; min-height: 42px; border: 1px solid var(--commerce-line); border-radius: 10px; background: #fff; color: var(--commerce-primary-dark); font: inherit; font-weight: 700; cursor: pointer; }
+	.audit-drawer__more[hidden] { display: none; }
+	.audit-row { display: grid; gap: 4px; padding: 12px 0; border-bottom: 1px solid #edf1ef; }
+	.audit-row__head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+	.audit-row__head strong { font-size: 15px; }
+	.audit-row__head time { flex: none; color: #73868a; font-size: 13px; font-variant-numeric: tabular-nums; }
+	.audit-row__target { font-size: 14px; overflow-wrap: anywhere; }
+	.audit-row__who { display: flex; align-items: center; gap: 6px; color: #73868a; font-size: 13px; }
+	.audit-row__who span { padding: 1px 7px; border-radius: 999px; background: #eef2f6; color: #4a5a6e; font-size: 12px; }
+	.audit-row__who .is-owner { background: #e5f2ef; color: var(--commerce-primary-dark); }
+	.audit-row__who .is-failed { background: #fff0ee; color: #b4443a; }
+	.audit-row__changes { display: grid; gap: 4px; margin: 4px 0 0; padding: 8px 10px; border-radius: 10px; background: #f6f9f8; list-style: none; font-size: 13px; line-height: 1.5; }
+	.audit-row__changes li { overflow-wrap: anywhere; }
+	.audit-row__changes b { margin-right: 6px; }
+	.audit-row__changes del { color: #9a6a64; }
+	.audit-row__changes i { margin: 0 6px; color: #9fb0ad; font-size: 10px; }
+	.audit-row__changes ins { color: #1d6b4f; font-weight: 700; text-decoration: none; }
+</style>

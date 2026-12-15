@@ -1,0 +1,13 @@
+---
+/** 排序／狀態下拉的選項（商品頁、庫存頁共用） */
+import { PRODUCT_SORT_OPTIONS, PRODUCT_STATUS_OPTIONS } from '../../lib/admin/product-list-options';
+
+interface Props {
+	kind: 'sort' | 'status';
+	value?: string;
+}
+const { kind, value } = Astro.props;
+const options = kind === 'sort' ? PRODUCT_SORT_OPTIONS : PRODUCT_STATUS_OPTIONS;
+const current = value ?? options[0].value;
+---
+{options.map((option) => <option value={option.value} selected={option.value === current}>{option.label}</option>)}

@@ -185,6 +185,13 @@ const PRODUCT_FETCH = `*[_type == "product" && defined(slug.current)] | order(na
   "category": category->{ _id, name, "slug": slug.current }
 }`;
 
+/** 網址代號是否已被同類型的其他文件使用（含草稿） */
+async function slugTaken(client: SanityClient, type: 'product' | 'category', slug: string, exceptId = ''): Promise<boolean> {
+	const base = exceptId.replace(/^drafts\./, '');
+	return (await client.fetch<number>(`count(*[_type == $type && slug.current == $slug && !(_id in [$id, "drafts." + $id])])`, { type, slug, id: base })) > 0;
+}
+const slugConflict = (slug: string) => ({ status: 409, body: { error: { message: `網址代號「${slug}」已被使用，請換一個再儲存` } } });
+
 const PROMOTION_FETCH = `*[_type == "promotion" && defined(slug.current)] | order(_updatedAt desc) {
   _id, title, slug, content, promoImages
 }`;
@@ -425,7 +432,10 @@ export async function runSanityDashboardRequest(opts: {
 			const patch: Record<string, unknown> = {};
 			if (data.name != null) patch.name = data.name;
 
-			if (data.slug != null) patch.slug = { _type: 'slug', current: String(data.slug) };
+			if (data.slug != null) {
+				if (await slugTaken(client, 'category', String(data.slug), id)) return slugConflict(String(data.slug));
+				patch.slug = { _type: 'slug', current: String(data.slug) };
+			}
 			if (data.orderRank != null) patch.orderRank = data.orderRank;
 			if (typeof data.isLive === 'boolean') patch.isLive = data.isLive;
 			await client.patch(id).set(patch).commit();
@@ -522,7 +532,10 @@ export async function runSanityDashboardRequest(opts: {
 				const media = previousMedia ?? await client.fetch<{ gallery?: SanityImageAsset[]; specifications?: SanitySpecification[] }>(`*[_id == $id][0]{ gallery, specifications[]{ options[]{ image } } }`, { id });
 				patch.gallery = mergeSpecificationGallery((patch.gallery ?? media?.gallery ?? []) as SanityImageAsset[], (patch.specifications ?? media?.specifications ?? []) as SanitySpecification[]);
 			}
-			if (data.slug != null) patch.slug = { _type: 'slug', current: String(data.slug) };
+			if (data.slug != null) {
+				if (await slugTaken(client, 'product', String(data.slug), id)) return slugConflict(String(data.slug));
+				patch.slug = { _type: 'slug', current: String(data.slug) };
+			}
 
 			if (Object.keys(patch).length || unsetPaths.length) {
 				let mut = client.patch(id);
@@ -544,6 +557,7 @@ export async function runSanityDashboardRequest(opts: {
 		const slug = String(data.slug ?? '').trim() || `p${Date.now().toString(36)}`;
 		const catRef = data.category != null ? String(data.category).trim() : '';
 		if (!catRef) return { status: 400, body: { error: { message: '缺少分類' } } };
+		if (await slugTaken(client, 'product', slug)) return slugConflict(slug);
 
 		const doc: Record<string, unknown> = {
 			_type: 'product',
@@ -582,10 +596,12 @@ export async function runSanityDashboardRequest(opts: {
 		const slug = String(data.slug ?? '').trim();
 		if (!name) return { status: 400, body: { error: { message: '缺少名稱' } } };
 		const orderRank = data.orderRank != null ? String(data.orderRank) : String(Date.now());
+		const finalSlug = slug || name.toLowerCase().replace(/\s+/g, '-');
+		if (await slugTaken(client, 'category', finalSlug)) return slugConflict(finalSlug);
 		const doc = await client.create({
 			_type: 'category',
 			name,
-			slug: { _type: 'slug', current: slug || name.toLowerCase().replace(/\s+/g, '-') },
+			slug: { _type: 'slug', current: finalSlug },
 			orderRank,
 			isLive: data.isLive === true
 		});

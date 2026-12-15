@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { defaultPurchasableSku } from '../../lib/sanity/specification-media';
 import SiteLayout from '../../layouts/SiteLayout.astro';
+import { pageTitle, productDescription } from '../../config/site';
 import { visibleSupplierName } from '../../lib/services/suppliers';
 import { portableTextToHtml } from '../../lib/portable-text';
 import {
@@ -55,8 +56,8 @@ const images = [...new Set([
 ---
 
 <SiteLayout
-	title={`${product.seoTitle ?? product.name}｜桃園中壢水博館水族`}
-	description={product.seoDescription ?? product.excerpt ?? product.name}
+	title={pageTitle(product.seoTitle?.trim() || product.name)}
+	description={product.seoDescription?.trim() || productDescription(product)}
 	ogImage={product.imageUrl ?? product.galleryUrls[0] ?? undefined}
 	breadcrumbs={[
 		{ name: '全部商品', path: '/products/1' },

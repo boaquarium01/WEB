@@ -1,42 +1,20 @@
 ---
 import SiteLayout from '../layouts/SiteLayout.astro';
 import ProductGridStagger from './ProductGridStagger.astro';
-import {
-	formatTwd,
-	listCatalogCategories,
-	listCatalogProducts,
-} from '../lib/services/catalog';
+import { pageTitle } from '../config/site';
+import { formatTwd } from '../lib/services/catalog';
+import { CATALOG_PAGE_SIZE as pageSize, filterCatalog, type CatalogData } from '../lib/catalog-page';
 
-const { page } = Astro.props as { page: number };
-const pageSize = 12;
-const rawCategory = Astro.url.searchParams.get('category')?.trim() ?? '';
-const query = Astro.url.searchParams.get('q')?.trim() ?? '';
+/** 資料與轉址由 pages/products/[slug].astro 處理（元件裡不能轉址，會變成空白頁） */
+const { page, data } = Astro.props as { page: number; data: CatalogData };
+const { categories, products: allProducts } = data;
+const { activeCategory, query } = filterCatalog(data, Astro.url);
 const sortChoices = [{ value:'recommended', label:'綜合推薦' }, { value:'newest', label:'最新' }, { value:'price-asc', label:'價格低到高' }, { value:'price-desc', label:'價格高到低' }];
 const requestedSort = Astro.url.searchParams.get('sort') ?? 'recommended';
 const sort = sortChoices.some((choice) => choice.value === requestedSort) ? requestedSort : 'recommended';
 const sortLabel = sortChoices.find((choice) => choice.value === sort)!.label;
-const [categories, allProducts] = await Promise.all([
-	listCatalogCategories(),
-	listCatalogProducts(),
-]);
-const activeCategory = categories.some((category) => category.slug === rawCategory)
-	? rawCategory
-	: '';
-if (rawCategory && !activeCategory) {
-	const params = new URLSearchParams();
-	if (query) params.set('q', query);
-	if (sort !== 'recommended') params.set('sort', sort);
-	return Astro.redirect(`/products/${page}${params.size ? `?${params}` : ''}`);
-}
 const activeCategoryLabel = categories.find((category) => category.slug === activeCategory)?.label ?? '';
-const filtered = allProducts.filter((product) => {
-	if (activeCategory && product.categorySlug !== activeCategory) return false;
-	if (!query) return true;
-	return [product.name, product.excerpt ?? '', product.categoryLabel ?? '', product.searchText ?? '']
-		.join(' ')
-		.toLocaleLowerCase('zh-TW')
-		.includes(query.toLocaleLowerCase('zh-TW'));
-});
+const filtered = filterCatalog(data, Astro.url).filtered;
 if (sort === 'newest') filtered.sort((a, b) => (Date.parse(b.createdAt ?? '') || 0) - (Date.parse(a.createdAt ?? '') || 0) || a.name.localeCompare(b.name, 'zh-TW'));
 else if (sort === 'price-asc' || sort === 'price-desc') filtered.sort((a, b) => {
 	// Unpriced products stay at the end in both directions.
@@ -44,20 +22,13 @@ else if (sort === 'price-asc' || sort === 'price-desc') filtered.sort((a, b) => 
 	return (sort === 'price-asc' ? 1 : -1) * (a.sellingPrice - b.sellingPrice);
 });
 const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
-if (page > pageCount) {
-	const params = new URLSearchParams();
-	if (activeCategory) params.set('category', activeCategory);
-	if (query) params.set('q', query);
-	if (sort !== 'recommended') params.set('sort', sort);
-	return Astro.redirect(`/products/${pageCount}${params.size ? `?${params}` : ''}`);
-}
 const params = new URLSearchParams();
 if (activeCategory) params.set('category', activeCategory);
 if (query) params.set('q', query);
 if (sort !== 'recommended') params.set('sort', sort);
 const qs = params.size ? `?${params}` : '';
 const products = filtered.slice((page - 1) * pageSize, page * pageSize);
-const title = activeCategoryLabel ? `${activeCategoryLabel}｜全部商品` : '全部商品';
+const title = activeCategoryLabel ? `${activeCategoryLabel}專區` : '魚缸、水族器材、淡水魚全部商品';
 const backParams = new URLSearchParams();
 if (query) backParams.set('q', query);
 if (sort !== 'recommended') backParams.set('sort', sort);
@@ -83,8 +54,8 @@ const categoryUrl = (slug: string) => {
 /** SEO 描述：分類名＋前幾個商品名，讓每個分類頁的描述都不一樣 */
 const sampleNames = [...new Set(filtered.map((p) => p.name).filter(Boolean))].slice(0, 4).join('、');
 const seoDescription = activeCategoryLabel
-	? `桃園中壢水博館水族｜${activeCategoryLabel}專區，共 ${filtered.length} 項${sampleNames ? `：${sampleNames}等` : ''}。歡迎線上選購或來店參觀。`
-	: `桃園中壢水博館水族全部商品：淡水魚、水草、魚缸與水族器材${sampleNames ? `，包含${sampleNames}等` : ''}。歡迎線上選購或來店參觀。`;
+	? `中壢水族館「水博館水族」${activeCategoryLabel}專區，共 ${filtered.length} 項${sampleNames ? `：${sampleNames}等` : ''}。歡迎線上選購或來店參觀。`
+	: `桃園中壢水族館「水博館水族」全部商品：淡水魚、水草、魚缸與水族器材${sampleNames ? `，包含${sampleNames}等` : ''}。歡迎線上選購或來店參觀。`;
 const seoBreadcrumbs = activeCategoryLabel
 	? [{ name: '全部商品', path: '/products/1' }, { name: activeCategoryLabel, path: `/products/1?category=${encodeURIComponent(activeCategory)}` }]
 	: [{ name: '全部商品', path: '/products/1' }];
@@ -95,7 +66,7 @@ Astro.response.headers.set(
 ---
 
 <SiteLayout
-	title={`${title}${page > 1 ? `（第 ${page} 頁）` : ''}｜桃園中壢水博館水族`}
+	title={pageTitle(`${title}${page > 1 ? `（第 ${page} 頁）` : ''}`)}
 	description={seoDescription}
 	breadcrumbs={seoBreadcrumbs}
 	wide

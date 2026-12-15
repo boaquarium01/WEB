@@ -1,4 +1,5 @@
 ---
+import { pageTitle as withStoreName } from '../../config/site';
 import Layout from '../../layouts/Layout.astro';
 import SanityImage from '../../components/SanityImage.astro';
 import { getPromotionBySlug } from '../../data/promotions';
@@ -36,7 +37,6 @@ export const prerender = false;
 
 Astro.response.headers.set('Cache-Control', 'private, no-store, max-age=0, must-revalidate');
 
-const BRAND_SUFFIX = '水博館水族館';
 const slug = String(Astro.params.slug ?? '').trim();
 // 後台關閉的分頁直接導回首頁
 const visibleTabs = await getVisiblePromoTabs();
@@ -55,8 +55,8 @@ if (user) {
 }
 
 const contentText = String(promo.content ?? '').trim();
-const pageTitle = `${promo.title}｜${BRAND_SUFFIX}`;
-const description = contentText ? contentText.slice(0, 160) : `${promo.title} 最新資訊與圖片。`;
+const pageTitle = withStoreName(promo.title);
+const description = contentText ? `${contentText.slice(0, 110)}｜桃園中壢水族館「水博館水族」` : `${promo.title}：桃園中壢水族館「水博館水族」最新到貨與優惠資訊，歡迎來店參觀或 LINE 詢問。`;
 const tabs = visibleTabs.filter((tab) => tab.slug !== slug);
 const promoImages = promo.promoImages.slice(0, 25).map((img) => ({
   source: img,
