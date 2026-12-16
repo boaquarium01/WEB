@@ -1053,6 +1053,40 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
       return header;
     }
 
+    /** 下方「商品圖片」中已上傳完成、可指定給規格選項的圖片 */
+    function galleryImageChoices() {
+      const seen = new Set();
+      return Array.from(formRoot.querySelectorAll('.card[data-field="image"] .grid .thumb')).flatMap((thumb) => {
+        const id = thumb.dataset.id || '', src = thumb.querySelector('img')?.src || '';
+        if (!id || !src || seen.has(id) || thumb.classList.contains('is-uploading')) return [];
+        seen.add(id); return [{ id, src }];
+      });
+    }
+
+    /** 從商品圖片挑一張給規格選項；取消回傳 null。onUpload 在點擊當下執行，瀏覽器才會允許開啟選檔視窗。 */
+    function pickGalleryImage(choices, optionName, onUpload) {
+      return new Promise((resolve) => {
+        const dialog = document.createElement('dialog'); dialog.className = 'option-image-picker';
+        const title = document.createElement('h3'); title.id = 'option-image-picker-title'; title.textContent = `選擇「${optionName || '此選項'}」的圖片`;
+        dialog.setAttribute('aria-labelledby', title.id);
+        const grid = document.createElement('div'); grid.className = 'option-image-picker__grid';
+        let picked = null;
+        choices.forEach((choice, index) => {
+          const button = document.createElement('button'); button.type = 'button'; button.setAttribute('aria-label', `使用第 ${index + 1} 張商品圖片`);
+          const img = document.createElement('img'); img.src = choice.src; img.alt = ''; button.append(img);
+          button.onclick = () => { picked = choice; dialog.close(); };
+          grid.append(button);
+        });
+        const foot = document.createElement('div'); foot.className = 'option-image-picker__foot';
+        const cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = '取消'; cancel.onclick = () => dialog.close();
+        const upload = document.createElement('button'); upload.type = 'button'; upload.className = 'is-primary'; upload.textContent = '上傳新圖片'; upload.onclick = () => { onUpload(); dialog.close(); };
+        foot.append(cancel, upload); dialog.append(title, grid, foot);
+        dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
+        dialog.addEventListener('close', () => { dialog.remove(); resolve(picked); }, { once: true });
+        document.body.append(dialog); dialog.showModal();
+      });
+    }
+
     /**
      * 圖片編輯視窗：1:1 裁切（拖曳位移、縮放）或保留原圖比例；兩種都可旋轉、翻轉。
      * allowOriginal：商品圖片可選「原圖比例」；規格選項圖片固定 1:1。
@@ -1266,7 +1300,7 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
             const nameWrap = document.createElement('label'); nameWrap.className = 'product-specification-option__name';
             const input = document.createElement('input'); input.type = 'text'; input.maxLength = 60; input.placeholder = specIndex === 1 ? '選項，如一尺' : '選項，如黑色'; input.value = option.name; input.setAttribute('aria-label', `${spec.name || '規格'}選項 ${optionIndex + 1}`);
             const count = document.createElement('small'); count.textContent = `${input.value.length}/60`; input.addEventListener('input', () => { option.name = input.value; count.textContent = `${input.value.length}/60`; refreshSpecificationTable(); }); nameWrap.append(input, count);
-            const imageControl = document.createElement('button'); imageControl.type = 'button'; imageControl.className = 'product-specification-option__image'; imageControl.setAttribute('aria-label', option.image ? `裁切「${option.name || '此選項'}」的圖片` : '上傳選項圖片'); imageControl.title = option.image ? '裁切／調整位置；要換圖請先按 × 移除' : '新增圖片';
+            const imageControl = document.createElement('button'); imageControl.type = 'button'; imageControl.className = 'product-specification-option__image'; imageControl.setAttribute('aria-label', option.image ? `裁切「${option.name || '此選項'}」的圖片` : `選擇「${option.name || '此選項'}」的圖片`); imageControl.title = option.image ? '裁切／調整位置；要換圖請先按 × 移除' : '從商品圖片選擇，或上傳新圖片';
             if (option.imageUrl) { const preview = document.createElement('img'); preview.alt = ''; preview.src = option.imageUrl; imageControl.appendChild(preview); } else { imageControl.textContent = '＋圖片'; }
             const upload = document.createElement('input'); upload.type = 'file'; upload.accept = 'image/jpeg,image/png,image/webp,image/gif'; upload.setAttribute('aria-label', '上傳選項圖片');
             upload.addEventListener('change', async () => { const file = upload.files?.[0]; if (!file) return; if (!/^image\/(jpeg|png|webp|gif)$/.test(file.type) || file.size > 20 * 1024 * 1024) { setStatus('請選擇 JPG、PNG、WebP 或 GIF 圖片（最大 20MB）'); return; } specificationUploads += 1; try { const cropped = await cropSquareImage(file, { title: '新增圖片', outputSize: 1600, allowOriginal: true }); if (!cropped) return; option.image = String(await uploadOne(cropped)); option.imageUrl = URL.createObjectURL(cropped); renderGroups(); } catch (error) { setStatus(error instanceof Error ? error.message : '圖片上傳失敗'); } finally { specificationUploads -= 1; } });
@@ -1298,7 +1332,15 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
                 showToast(`裁切失敗：${error instanceof Error ? error.message : '請稍後再試'}`, 'error');
               } finally { specificationUploads -= 1; imageControl.disabled = false; imageControl.removeAttribute('aria-busy'); }
             };
-            imageControl.onclick = () => { if (option.image && option.imageUrl) void recropImage(); else upload.click(); };
+            imageControl.onclick = async () => {
+              if (option.image && option.imageUrl) { void recropImage(); return; }
+              const choices = galleryImageChoices();
+              if (!choices.length) { upload.click(); return; }
+              const picked = await pickGalleryImage(choices, option.name, () => upload.click());
+              if (!picked || !editor.isConnected) return;
+              option.image = picked.id; option.imageUrl = picked.src; renderGroups();
+              setStatus('已指定圖片，按「儲存」後生效');
+            };
             const clearImage = document.createElement('button'); clearImage.type = 'button'; clearImage.className = 'product-specification-option__clear'; clearImage.textContent = '移除圖片'; clearImage.disabled = !option.image; clearImage.onclick = () => { option.image = ''; option.imageUrl = ''; renderGroups(); };
             const optionDrag = createSpecificationDragHandle(spec.options, option, row, options, `選項 ${optionIndex + 1}`);
             const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = '刪除'; remove.onclick = async () => { if (spec.options.length === 1 && enabled.checked && !(await askConfirm('刪除此選項將停用相關規格組合，歷史訂單資料仍會保留。確定刪除？', { okLabel: '刪除', danger: true }))) return; spec.options.splice(optionIndex, 1); renderGroups(); };
@@ -8035,6 +8077,18 @@ ${describePlan(plan)}`, { okLabel: "套用變更" });
   body:has(.commerce-admin) .adminx .product-commerce-table .product-commerce-sku:not(.is-simple) > .product-commerce-sku__extra[open] > summary::after { transform: rotate(180deg); }
   body:has(.commerce-admin) .adminx .product-commerce-table .product-commerce-sku:not(.is-simple) > .product-commerce-sku__extra > .product-commerce-sku__extra-fields { padding: 10px 0 0; }
   body:has(.commerce-admin) .adminx .product-commerce-sku__extra-fields input { height: 44px; border: 1px solid #cbd5e1; border-radius: 8px; }
+  .option-image-picker { width: min(440px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); margin: auto; padding: 18px; box-sizing: border-box; border: 0; border-radius: 16px; background: #fff; color: #16302c; box-shadow: 0 20px 60px rgba(15, 40, 36, .28); }
+  .option-image-picker[open] { display: flex; flex-direction: column; gap: 14px; }
+  .option-image-picker::backdrop { background: rgba(15, 40, 36, .45); }
+  .option-image-picker h3 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
+  .option-image-picker__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; min-height: 0; padding: 3px; overflow-y: auto; }
+  .option-image-picker__grid button { aspect-ratio: 1 / 1; padding: 0; overflow: hidden; border: 1px solid #d2dae3; border-radius: 10px; background: #fff; cursor: pointer; }
+  .option-image-picker__grid button:hover, .option-image-picker__grid button:focus-visible { border-color: #0f766e; outline: 2px solid #0f766e; outline-offset: 0; }
+  .option-image-picker__grid img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .option-image-picker__foot { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .option-image-picker__foot button { min-height: 44px; border: 1px solid #d2dae3; border-radius: 10px; background: #fff; color: #334155; font: inherit; font-weight: 700; cursor: pointer; }
+  .option-image-picker__foot .is-primary { border-color: #0f766e; background: #0f766e; color: #fff; }
+
   /* ══ 銷售資訊：統一風格 ══ */
   body:has(.commerce-admin) .adminx .product-commerce-panel { --sales-line: #cddcd8; --sales-tint: #e6f1ee; --sales-deep: #0f5f58; accent-color: #0f766e; }
   /* 欄位標題與輸入框 */
