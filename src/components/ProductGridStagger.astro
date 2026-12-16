@@ -10,15 +10,19 @@ export type ProductCardItem = {
   priceLabel?: string;
   stockLabel?: string;
   inStock?: boolean;
+  /** 價格右側的小標籤，例如「多件優惠」 */
+  tag?: string;
 };
 
 type Props = {
   items: ProductCardItem[];
   /** 為 true 時顯示商品簡介 */
   compact?: boolean;
+  /** 商品列表頁：圖片 1:1，桌面版一列 5 項 */
+  square?: boolean;
 };
 
-const { items, compact = false } = Astro.props as Props;
+const { items, compact = false, square = false } = Astro.props as Props;
 
 /** 商品名依字數選字級：短名字放大，長名字縮小；超過兩行用「…」 */
 const nameSize = (name: string) => {
@@ -28,7 +32,7 @@ const nameSize = (name: string) => {
 ---
 
 <div
-  class="product-stagger-grid group mx-auto grid w-full grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3 lg:gap-6"
+  class:list={['product-stagger-grid group mx-auto grid w-full grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3 lg:gap-6', square && 'is-square']}
   data-product-stagger
 >
   {
@@ -40,7 +44,7 @@ const nameSize = (name: string) => {
       <article
         data-stagger-card
         class:list={[hasImage ? 'has-image' : 'no-image', 'product-stagger-card group/card opacity-0 translate-y-4 transition-[opacity,transform,box-shadow] duration-[420ms] ease-[cubic-bezier(0.22,1,0.36,1)] [transition-delay:var(--stagger-delay)] group-[.is-visible]:opacity-100 group-[.is-visible]:translate-y-0']}
-        style={`--stagger-delay: ${i * 70}ms`}
+        style={`--stagger-delay: ${square ? Math.min(i, 9) * 40 : i * 70}ms`}
       >
         <a
           href={`/product/${product.slug}`}
@@ -51,7 +55,7 @@ const nameSize = (name: string) => {
               <img
                 src={imageSrc}
                 srcset={sanitySrcset(imageSrc, [320, 480, 720])}
-                sizes="(min-width: 1024px) 300px, (min-width: 640px) 45vw, 50vw"
+                sizes={square ? '(min-width: 1024px) 200px, (min-width: 640px) 33vw, 50vw' : '(min-width: 1024px) 300px, (min-width: 640px) 45vw, 50vw'}
                 alt=""
                 width={600}
                 height={450}
@@ -66,6 +70,7 @@ const nameSize = (name: string) => {
               />
             </div>
           ) : null}
+          {square ? <div class="product-stagger-card__placeholder" aria-hidden="true"><i class="fa-regular fa-image"></i></div> : null}
           <div class="product-stagger-card__body flex flex-col px-3 pb-3 pt-2.5 sm:px-4 sm:pb-3.5 sm:pt-3">
             <h2 class:list={['product-stagger-card__name line-clamp-2 font-bold leading-snug tracking-tight text-[var(--aq-ink)]', nameSize(product.name)]}>
               {product.name}
@@ -76,8 +81,9 @@ const nameSize = (name: string) => {
               </p>
             ) : null}
             {(product.priceLabel || product.stockLabel) ? (
-              <div class="mt-auto flex items-baseline justify-between gap-2 border-t border-[color-mix(in_srgb,var(--aq-ink)_8%,transparent)] pt-2.5">
+              <div class="product-stagger-card__foot mt-auto flex items-baseline justify-between gap-2 border-t border-[color-mix(in_srgb,var(--aq-ink)_8%,transparent)] pt-2.5">
                 {product.priceLabel ? <span class="text-sm font-bold text-[var(--aq-primary-dark)]">{product.priceLabel}</span> : null}
+                {product.tag ? <span class="product-stagger-card__tag">{product.tag}</span> : null}
                 {product.stockLabel ? <span class:list={['text-xs', product.inStock === false ? 'text-[var(--aq-danger)]' : 'text-[var(--aq-muted)]']}>{product.stockLabel}</span> : null}
               </div>
             ) : null}
@@ -226,6 +232,92 @@ const nameSize = (name: string) => {
     min-height: 100%;
     object-fit: cover;
     object-position: center;
+  }
+
+  .product-stagger-card__placeholder {
+    display: none;
+  }
+
+  /* 價格靠左、標籤靠右；放不下時標籤換到下一行仍靠右 */
+  .product-stagger-card__foot {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .product-stagger-card__tag {
+    flex: none;
+    margin-left: auto;
+    padding: 2px 5px;
+    border: 1px solid color-mix(in srgb, var(--aq-primary) 35%, transparent);
+    border-radius: 5px;
+    background: var(--aq-primary-soft);
+    color: var(--aq-primary-dark);
+    font-size: 0.6875rem;
+    font-weight: 700;
+    line-height: 1.35;
+    white-space: nowrap;
+  }
+
+  /* 商品列表頁：方形圖片（無圖顯示方形圖示）、商品名固定兩行高，同列對齊 */
+  .product-stagger-grid.is-square {
+    grid-auto-flow: row;
+    grid-auto-rows: auto;
+  }
+
+  .is-square .product-stagger-card.has-image {
+    grid-row: auto;
+  }
+
+  .is-square .product-stagger-card__media {
+    flex: none;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+  }
+
+  .is-square .product-stagger-card.no-image .product-stagger-card__placeholder {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    background: var(--aq-mist);
+    color: color-mix(in srgb, var(--aq-primary) 40%, transparent);
+    font-size: 1.75rem;
+  }
+
+  .is-square .product-stagger-card .product-stagger-card__body {
+    flex: 1;
+    height: auto;
+    padding: 10px 10px 12px;
+  }
+
+  .is-square .product-stagger-card__name,
+  .is-square .product-stagger-card__name.is-short,
+  .is-square .product-stagger-card__name.is-long {
+    min-height: 2.8em;
+    margin-bottom: 8px;
+    font-size: 0.875rem;
+    line-height: 1.4;
+  }
+
+  .is-square .product-stagger-card__foot {
+    align-items: center;
+    column-gap: 4px;
+    padding-top: 8px;
+  }
+
+  @media (min-width: 640px) {
+    .product-stagger-grid.is-square {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  /* 桌面版一列 5 項 */
+  @media (min-width: 1024px) {
+    .product-stagger-grid.is-square {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 16px;
+    }
   }
 
   @media (hover: hover) and (pointer: fine) {

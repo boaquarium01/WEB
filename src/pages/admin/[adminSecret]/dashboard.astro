@@ -881,10 +881,33 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
         saveBtn.title = state.dirty ? '有未儲存的變更，請點此儲存' : '儲存變更';
       }
     }
+    /** 目前畫面和載入時的內容是否真的不同；改回原值就不算變更 */
+    function hasRealChanges() {
+      if (isCategorySortMode() || isProductSortMode()) return true;
+      if (Object.values(state.pendingUploads).some((files) => Array.isArray(files) && files.length)) return true;
+      if (formRoot.querySelector('.thumb.is-uploading')) return true;
+      try {
+        if (Object.keys(changedFields(collect({ validate: false }).out, productBaseSnapshot)).length) return true;
+      } catch { return true; } // 欄位填到一半（例如 JSON 格式不完整）也算有修改
+      if (state.model !== 'product') return false;
+      if (productSyncPending) return true;
+      const changed = (draft) => Boolean(draft) && Object.keys(changedFields(draft.read(), draft.baseline)).length > 0;
+      if (changed(productSpecificationDraft) || changed(productSalesDraft) || Array.from(productSkuDrafts.values()).some(changed)) return true;
+      return ['newProductPrice', 'newProductStock'].some((id) => Boolean(document.getElementById(id)?.value));
+    }
+    function refreshDirty() {
+      if (state.saving) return;
+      const next = hasRealChanges();
+      if (next === state.dirty) return;
+      state.dirty = next;
+      setStatus(next ? '有更動待儲存' : '沒有未儲存的變更');
+    }
+    let dirtyTimer = 0;
+    /** 有操作時呼叫：比對內容後才決定要不要標示待儲存 */
     function markDirty() {
-      if (state.dirty) return;
-      state.dirty = true;
-      setStatus('有更動待儲存');
+      refreshDirty();
+      clearTimeout(dirtyTimer);
+      dirtyTimer = window.setTimeout(refreshDirty, 0); // 部分欄位在事件之後才更新，再比對一次
     }
     function openPreview(src) {
       if (!(imgPreviewModal instanceof HTMLElement) || !(imgPreviewEl instanceof HTMLImageElement)) return;
@@ -1243,11 +1266,39 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
             const nameWrap = document.createElement('label'); nameWrap.className = 'product-specification-option__name';
             const input = document.createElement('input'); input.type = 'text'; input.maxLength = 60; input.placeholder = specIndex === 1 ? '選項，如一尺' : '選項，如黑色'; input.value = option.name; input.setAttribute('aria-label', `${spec.name || '規格'}選項 ${optionIndex + 1}`);
             const count = document.createElement('small'); count.textContent = `${input.value.length}/60`; input.addEventListener('input', () => { option.name = input.value; count.textContent = `${input.value.length}/60`; refreshSpecificationTable(); }); nameWrap.append(input, count);
-            const imageControl = document.createElement('button'); imageControl.type = 'button'; imageControl.className = 'product-specification-option__image'; imageControl.setAttribute('aria-label', option.image ? '更換選項圖片' : '上傳選項圖片');
+            const imageControl = document.createElement('button'); imageControl.type = 'button'; imageControl.className = 'product-specification-option__image'; imageControl.setAttribute('aria-label', option.image ? `裁切「${option.name || '此選項'}」的圖片` : '上傳選項圖片'); imageControl.title = option.image ? '裁切／調整位置；要換圖請先按 × 移除' : '新增圖片';
             if (option.imageUrl) { const preview = document.createElement('img'); preview.alt = ''; preview.src = option.imageUrl; imageControl.appendChild(preview); } else { imageControl.textContent = '＋圖片'; }
             const upload = document.createElement('input'); upload.type = 'file'; upload.accept = 'image/jpeg,image/png,image/webp,image/gif'; upload.setAttribute('aria-label', '上傳選項圖片');
-            upload.addEventListener('change', async () => { const file = upload.files?.[0]; if (!file) return; if (!/^image\/(jpeg|png|webp|gif)$/.test(file.type) || file.size > 20 * 1024 * 1024) { setStatus('請選擇 JPG、PNG、WebP 或 GIF 圖片（最大 20MB）'); return; } specificationUploads += 1; try { const cropped = await cropSquareImage(file); if (!cropped) return; option.image = String(await uploadOne(cropped)); option.imageUrl = URL.createObjectURL(cropped); renderGroups(); } catch (error) { setStatus(error instanceof Error ? error.message : '圖片上傳失敗'); } finally { specificationUploads -= 1; } });
-            imageControl.onclick = () => upload.click();
+            upload.addEventListener('change', async () => { const file = upload.files?.[0]; if (!file) return; if (!/^image\/(jpeg|png|webp|gif)$/.test(file.type) || file.size > 20 * 1024 * 1024) { setStatus('請選擇 JPG、PNG、WebP 或 GIF 圖片（最大 20MB）'); return; } specificationUploads += 1; try { const cropped = await cropSquareImage(file, { title: '新增圖片', outputSize: 1600, allowOriginal: true }); if (!cropped) return; option.image = String(await uploadOne(cropped)); option.imageUrl = URL.createObjectURL(cropped); renderGroups(); } catch (error) { setStatus(error instanceof Error ? error.message : '圖片上傳失敗'); } finally { specificationUploads -= 1; } });
+            // 已有圖片：點圖開裁切；要換新圖先按 × 移除，回到「＋圖片」再選檔
+            const recropImage = async () => {
+              imageControl.disabled = true; imageControl.setAttribute('aria-busy', 'true'); specificationUploads += 1;
+              try {
+                const previousId = option.image;
+                const response = await fetch(option.imageUrl.startsWith('blob:') ? option.imageUrl : `/api/admin/image-proxy?url=${encodeURIComponent(option.imageUrl.split('?')[0])}`);
+                if (!response.ok) throw new Error('讀不到原圖，請稍後再試');
+                const blob = await response.blob();
+                const cropped = await cropSquareImage(new File([blob], 'option.webp', { type: blob.type || 'image/webp' }), { title: '編輯商品圖片', outputSize: 1600, allowOriginal: true });
+                if (!cropped) return;
+                setStatus('上傳裁切後的圖片…');
+                const newId = String(await uploadOne(cropped));
+                if (!editor.isConnected) return; // 上傳途中已切換商品
+                const croppedUrl = URL.createObjectURL(cropped);
+                option.image = newId; option.imageUrl = croppedUrl;
+                // 圖片區的同一張規格圖一起換掉，否則舊圖會多留一張；主圖、或其他選項還在用的圖不動
+                if (!specifications.some((other) => other.options.some((entry) => entry.image === previousId))) {
+                  formRoot.querySelectorAll('.card[data-field="image"] .grid .thumb').forEach((thumb, index) => {
+                    const img = thumb.querySelector('img');
+                    if (index > 0 && img && thumb.dataset.id === previousId) { thumb.dataset.id = newId; img.src = croppedUrl; }
+                  });
+                }
+                renderGroups();
+                setStatus('已裁切，按「儲存」後生效');
+              } catch (error) {
+                showToast(`裁切失敗：${error instanceof Error ? error.message : '請稍後再試'}`, 'error');
+              } finally { specificationUploads -= 1; imageControl.disabled = false; imageControl.removeAttribute('aria-busy'); }
+            };
+            imageControl.onclick = () => { if (option.image && option.imageUrl) void recropImage(); else upload.click(); };
             const clearImage = document.createElement('button'); clearImage.type = 'button'; clearImage.className = 'product-specification-option__clear'; clearImage.textContent = '移除圖片'; clearImage.disabled = !option.image; clearImage.onclick = () => { option.image = ''; option.imageUrl = ''; renderGroups(); };
             const optionDrag = createSpecificationDragHandle(spec.options, option, row, options, `選項 ${optionIndex + 1}`);
             const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = '刪除'; remove.onclick = async () => { if (spec.options.length === 1 && enabled.checked && !(await askConfirm('刪除此選項將停用相關規格組合，歷史訂單資料仍會保留。確定刪除？', { okLabel: '刪除', danger: true }))) return; spec.options.splice(optionIndex, 1); renderGroups(); };
@@ -1289,7 +1340,12 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
         markDirty(); updateSpecificationVisibility(); refreshSpecificationTable();
       });
       const readSpecifications = () => ({ specificationsEnabled: enabled.checked, specifications: enabled.checked ? specifications.map((spec) => ({ _key: spec._key, name: spec.name.trim(), options: spec.options.map((option, index) => ({ _key: option._key, name: option.name.trim(), ...(specifications.indexOf(spec) === 0 && option.image ? { image: option.image } : {}) })) })) : [] });
-      productSpecificationDraft = { read: readSpecifications, baseline: readSpecifications(), validate: () => {
+      productSpecificationDraft = { replaceImage: (oldId, newId, url = '') => {
+        let changed = false;
+        specifications.slice(0, 1).forEach((spec) => spec.options.forEach((option) => { if (option.image && option.image === oldId) { option.image = newId; option.imageUrl = url; changed = true; } }));
+        if (changed) renderGroups();
+        return changed;
+      }, read: readSpecifications, baseline: readSpecifications(), validate: () => {
         const value = readSpecifications();
         if (value.specificationsEnabled && !value.specifications.length) throw new Error('請至少新增一組規格');
         if (value.specificationsEnabled) normalizeSpecifications(value.specifications);
@@ -1683,7 +1739,7 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
           + '<label class="new-commerce__field"><span>售價（NT$）</span><input id="newProductPrice" class="amount-input" type="number" inputmode="numeric" min="0" step="1" placeholder="價格洽詢"></label>'
           + '<label class="new-commerce__field"><span>庫存</span><input id="newProductStock" class="amount-input" type="number" inputmode="numeric" min="0" step="1" placeholder="不限量"></label>'
           + '<p class="new-commerce__hint">按「儲存」先建立商品與價格、規格、多件優惠等儲存後調整。</p></div>';
-        productCommercePanel.querySelectorAll('input').forEach((input) => input.addEventListener('input', () => { state.dirty = true; setStatus('新增模式（待儲存）'); }));
+        productCommercePanel.querySelectorAll('input').forEach((input) => input.addEventListener('input', () => markDirty()));
         return;
       }
 
@@ -2795,7 +2851,7 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
       const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
       card.__addFiles(images.map((file, i) => new File([file], `paste-${stamp}-${i + 1}.${(file.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`, { type: file.type })));
       card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-      setStatus(`已貼上 ${images.length} 張圖片（待儲存）`);
+      if (state.model !== 'product') setStatus(`已貼上 ${images.length} 張圖片（待儲存）`);
     });
 
     /** 商品圖片左下角標出「顏色：紅」這類規格選項（該選項使用這張圖時） */
@@ -2823,6 +2879,51 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
       });
     }
 
+    /** 商品圖片：新圖排在最後，但在「規格圖片」之前；主圖不會被換掉 */
+    function insertProductThumb(grid, el) {
+      paintSpecTags();
+      const thumbs = Array.from(grid.children);
+      let index = thumbs.length;
+      while (index > 1 && thumbs[index - 1].querySelector('.spec-tag')) index -= 1;
+      grid.insertBefore(el, thumbs[index] ?? null);
+    }
+
+    /** 新增商品圖片：每張先開裁切視窗，套用後馬上放進圖片區並在背景上傳 */
+    async function addProductImages(card, files) {
+      const grid = card.querySelector('.grid');
+      const input = card.querySelector('.file-input');
+      if (!(grid instanceof HTMLElement) || !files.length || card.__adding) return;
+      card.__adding = true;
+      const product = state.selected;
+      try {
+        const { passed, failed } = validateUploadFiles(files);
+        if (failed.length) showToast(`無法加入：${failed.join('、')}`, 'error');
+        for (const [index, file] of passed.entries()) {
+          let cropped;
+          try {
+            cropped = await cropSquareImage(file, { title: passed.length > 1 ? `新增圖片（${index + 1}/${passed.length}）` : '新增圖片', outputSize: 1600, allowOriginal: true });
+          } catch { showToast(`無法讀取 ${file.name}，請改用 JPG 或 PNG`, 'error'); continue; }
+          if (!cropped) continue; // 取消：略過這一張
+          if (state.selected !== product || !card.isConnected) return;
+          const el = createThumb(URL.createObjectURL(cropped), '');
+          el.classList.add('is-uploading');
+          insertProductThumb(grid, el);
+          mediaBind(card);
+          const job = uploadOne(cropped).then((id) => { el.dataset.id = String(id); }, (error) => { el.remove(); throw error; });
+          pendingImageEdits.add(job);
+          markDirty();
+          void job.catch((error) => showToast(`圖片上傳失敗：${error instanceof Error ? error.message : '請稍後再試'}`, 'error')).finally(() => {
+            pendingImageEdits.delete(job);
+            el.classList.remove('is-uploading');
+            if (state.selected === product && card.isConnected) { mediaBind(card); markDirty(); }
+          });
+        }
+      } finally {
+        card.__adding = false;
+        if (input instanceof HTMLInputElement) input.value = ''; // 同一張圖可以再選一次
+      }
+    }
+
     function mediaBind(card) {
       const grid = card.querySelector('.grid');
       const pendingGrid = card.querySelector('.pending-grid');
@@ -2841,16 +2942,7 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
           const src = URL.createObjectURL(file);
           const item = document.createElement('article');
           item.className = 'thumb thumb--pending';
-          item.innerHTML = `<span class="pending-tag">新圖片</span><img src="${src}" alt="${file.name}"><div class="ops">${state.model === 'product' ? `<button type="button" data-crop="${idx}">裁切</button>` : ''}<button type="button" data-rm="${idx}">移除圖片</button></div>`;
-          // 還沒上傳的新圖片也可以先裁切成正方形
-          const cropNew = item.querySelector('button[data-crop]');
-          if (cropNew) cropNew.onclick = async () => {
-            const cropped = await cropSquareImage(file, { title: '編輯商品圖片', outputSize: 1600, allowOriginal: true }).catch(() => null);
-            if (!cropped) return;
-            state.pendingUploads[field][idx] = cropped;
-            renderPending();
-            markDirty();
-          };
+          item.innerHTML = `<span class="pending-tag">新圖片</span><img src="${src}" alt="${file.name}"><div class="ops"><button type="button" data-rm="${idx}">移除圖片</button></div>`;
           const rm = item.querySelector('button[data-rm]');
           if (rm) {
             rm.onclick = () => {
@@ -2872,6 +2964,7 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
 
       const addFiles = (files) => {
         if (!files.length) return;
+        if (state.model === 'product' && field === 'image') { void addProductImages(card, files); return; }
         state.pendingUploads[field].push(...files);
         info.textContent = `已選 ${state.pendingUploads[field].length} 張`;
         renderPending();
@@ -2894,7 +2987,7 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
           }
           if (!files.length) { setStatus('剪貼簿沒有圖片，請先長按圖片選「拷貝」'); return; }
           addFiles(files);
-          setStatus(`已貼上 ${files.length} 張圖片（待儲存）`);
+          if (state.model !== 'product') setStatus(`已貼上 ${files.length} 張圖片（待儲存）`);
         } catch {
           setStatus('無法讀取剪貼簿，請允許貼上權限後再試');
         }
@@ -2920,6 +3013,8 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
         };
         paintRatioTag();
         if (i === 0) paintSpecTags();
+        const uploading = el.classList.contains('is-uploading');
+        if (crop instanceof HTMLButtonElement) crop.disabled = uploading;
         const img = el.querySelector('img');
         // 裁切：讀取原圖 → 正方形裁切（可拖曳位移、縮放）→ 上傳成新圖片取代這一張
         if (crop instanceof HTMLButtonElement && img instanceof HTMLImageElement) crop.onclick = async () => {
@@ -2933,13 +3028,21 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
             setStatus('上傳裁切後的圖片…');
             // 先換上預覽並標示上傳中；儲存會等上傳完成才送出
             const previousSrc = img.src;
-            img.src = URL.createObjectURL(cropped);
+            const previousId = String(el.dataset.id ?? '');
+            const croppedUrl = URL.createObjectURL(cropped);
+            img.src = croppedUrl;
             el.classList.add('is-uploading');
             markDirty();
             // 上傳失敗就換回原圖，避免畫面和實際儲存的不一樣
-            const job = uploadOne(cropped).then((id) => { el.dataset.id = String(id); paintRatioTag(); paintSpecTags(); }, (error) => { img.src = previousSrc; throw error; });
+            // 規格選項若用同一張圖，一起換成裁切後的圖，否則儲存時舊圖會被補回來
+            const job = uploadOne(cropped).then(async (id) => {
+              await productCommerceReady;
+              el.dataset.id = String(id);
+              if (previousId && el.isConnected) productSpecificationDraft?.replaceImage(previousId, String(id), croppedUrl);
+              paintRatioTag(); paintSpecTags();
+            }, (error) => { img.src = previousSrc; throw error; });
             pendingImageEdits.add(job);
-            try { await job; } finally { pendingImageEdits.delete(job); el.classList.remove('is-uploading'); }
+            try { await job; } finally { pendingImageEdits.delete(job); el.classList.remove('is-uploading'); markDirty(); }
             setStatus('已裁切，按「儲存」後生效');
           } catch (error) {
             setStatus(`裁切失敗：${error instanceof Error ? error.message : '請稍後再試'}`);
@@ -2975,13 +3078,26 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
           mediaBind(card);
         };
         if (d) d.onclick = async () => {
-          if (await askConfirm('確定移除此圖片？', { okLabel: '移除', danger: true })) {
-            el.remove();
-            markDirty();
-            mediaBind(card);
-          }
+          const specTag = el.querySelector('.spec-tag')?.textContent ?? '';
+          const message = specTag ? `這張是「${specTag}」的規格圖片。\n移除後，該選項也會沒有圖片。確定移除？` : '確定移除此圖片？';
+          if (!(await askConfirm(message, { okLabel: '移除', danger: true, instant: true }))) return;
+          const imageId = String(el.dataset.id ?? '');
+          el.remove();
+          // 規格選項還留著這張圖的話，儲存時會被補回來，所以一起清除
+          if (specTag && imageId) productSpecificationDraft?.replaceImage(imageId, '');
+          mediaBind(card);
+          markDirty();
         };
       });
+    }
+
+    function createThumb(src, id) {
+      const c = document.createElement('article');
+      c.className = 'thumb';
+      c.dataset.id = String(id ?? '');
+      const cropBtn = state.model === 'product' ? '<button type="button" class="op-btn op-crop" data-a="c" aria-label="裁切成正方形" title="裁切／調整位置"><i class="fa-solid fa-crop-simple"></i></button>' : '';
+      c.innerHTML = `<img src="${src}" alt=""><div class="ops"><button type="button" class="op-btn op-left" data-a="l" aria-label="左移"><i class="fa-solid fa-arrow-left"></i></button><button type="button" class="op-btn op-right" data-a="r" aria-label="右移"><i class="fa-solid fa-arrow-right"></i></button>${cropBtn}<button type="button" class="op-btn op-del" data-a="d" aria-label="移除"><i class="fa-solid fa-trash"></i></button></div>`;
+      return c;
     }
 
     function fillMedia(card, value) {
@@ -2992,12 +3108,7 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
       arr.forEach((m) => {
         const raw = m?.url ?? m?.attributes?.url ?? '';
         const src = raw.startsWith('http') ? raw : `${base}${raw}`;
-        const c = document.createElement('article');
-        c.className = 'thumb';
-        c.dataset.id = String(m?.id ?? '');
-        const cropBtn = state.model === 'product' ? '<button type="button" class="op-btn op-crop" data-a="c" aria-label="裁切成正方形" title="裁切／調整位置"><i class="fa-solid fa-crop-simple"></i></button>' : '';
-        c.innerHTML = `<img src="${src}" alt=""><div class="ops"><button type="button" class="op-btn op-left" data-a="l" aria-label="左移"><i class="fa-solid fa-arrow-left"></i></button><button type="button" class="op-btn op-right" data-a="r" aria-label="右移"><i class="fa-solid fa-arrow-right"></i></button>${cropBtn}<button type="button" class="op-btn op-del" data-a="d" aria-label="移除"><i class="fa-solid fa-trash"></i></button></div>`;
-        grid.appendChild(c);
+        grid.appendChild(createThumb(src, m?.id ?? ''));
       });
       mediaBind(card);
     }
@@ -3052,7 +3163,9 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
             const merged = [];
             const head = Array.isArray(state.selected.image) ? state.selected.image : state.selected.image ? [state.selected.image] : [];
             const tail = Array.isArray(state.selected.gallery) ? state.selected.gallery : state.selected.gallery ? [state.selected.gallery] : [];
-            merged.push(...head, ...tail);
+            // 舊資料可能同一張圖同時是主圖又在圖庫，只顯示一次
+            const seen = new Set();
+            merged.push(...[...head, ...tail].filter((m) => { const id = String(m?.id ?? ''); if (id && seen.has(id)) return false; seen.add(id); return true; }));
             fillMedia(card, merged);
           } else {
             fillMedia(card, v);
@@ -3082,7 +3195,7 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
       updateSectionLabels();
       syncPublicSiteButtons();
       requestAnimationFrame(() => growAllFields(true));
-      if (state.model === "product") productBaseSnapshot = structuredClone(collect({ validate: false }).out);
+      try { productBaseSnapshot = structuredClone(collect({ validate: false }).out); } catch { productBaseSnapshot = {}; }
       if (loadCommerce) productCommerceReady = loadProductCommerce();
     }
 
@@ -3518,7 +3631,7 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
       try {
         await productCommerceReady;
         if (specificationUploads) throw new Error('圖片仍在上傳，完成後再儲存');
-        if (pendingImageEdits.size) { setStatus('等待圖片上傳完成…'); await Promise.allSettled([...pendingImageEdits]); }
+        if (pendingImageEdits.size) { setStatus('等待圖片上傳完成…'); const jobs = await Promise.allSettled([...pendingImageEdits]); if (jobs.some((job) => job.status === 'rejected')) throw new Error('有圖片上傳失敗，請確認圖片後再儲存'); }
         const basic = collect(); if (!basic.ok) throw new Error('請先修正商品必填欄位');
         // 商品網址代號：格式、不可重複；已存在的商品改代號前先提醒舊網址會失效
         const originalSlug = String(state.selected.slug ?? '').trim();
@@ -3800,8 +3913,8 @@ ${describePlan(plan)}`, { okLabel: "套用變更" });
       // 新商品預設「下架」：價格、圖片都填好後再手動上架，避免半成品出現在前台
       if (state.model === 'product') x.enabled = false;
       fill(x);
-      state.dirty = true;
-      setStatus('新增模式（待儲存）');
+      state.dirty = false; // 還沒填任何內容前不算待儲存
+      setStatus('新增模式');
       if (isMobileNarrow()) setMobilePanel('editor');
       else window.scrollTo({ top: 0, behavior: 'instant' }); // 桌面版換商品也從最上面開始
     };
@@ -7639,10 +7752,11 @@ ${describePlan(plan)}`, { okLabel: "套用變更" });
   .cropper-stage canvas { display: block; width: auto !important; height: auto !important; max-width: 100%; max-height: 52vh; border-radius: 6px; box-shadow: 0 2px 10px rgba(15, 23, 42, .15); touch-action: none; }
   .cropper-v2[data-mode="square"] .cropper-stage canvas { cursor: grab; aspect-ratio: 1 / 1; width: 100% !important; }
   .cropper-stage.is-dragging canvas { cursor: grabbing; }
-  /* 拖曳時顯示九宮格參考線 */
+  /* 1:1 裁切時固定顯示井字對齊線，拖曳時加深 */
   .cropper-stage::after { content: ''; position: absolute; inset: 10px; border-radius: 6px; pointer-events: none; opacity: 0; transition: opacity .15s; background:
     linear-gradient(to right, transparent calc(33.33% - .5px), rgba(255,255,255,.75) calc(33.33% - .5px), rgba(255,255,255,.75) calc(33.33% + .5px), transparent calc(33.33% + .5px), transparent calc(66.66% - .5px), rgba(255,255,255,.75) calc(66.66% - .5px), rgba(255,255,255,.75) calc(66.66% + .5px), transparent calc(66.66% + .5px)),
     linear-gradient(to bottom, transparent calc(33.33% - .5px), rgba(255,255,255,.75) calc(33.33% - .5px), rgba(255,255,255,.75) calc(33.33% + .5px), transparent calc(33.33% + .5px), transparent calc(66.66% - .5px), rgba(255,255,255,.75) calc(66.66% - .5px), rgba(255,255,255,.75) calc(66.66% + .5px), transparent calc(66.66% + .5px)); }
+  .cropper-v2[data-mode="square"] .cropper-stage::after { opacity: .75; filter: drop-shadow(0 0 1px rgba(15, 23, 42, .9)); }
   .cropper-v2[data-mode="square"] .cropper-stage.is-dragging::after { opacity: 1; }
   .cropper-zoom { display: grid; grid-template-columns: 36px minmax(0, 1fr) 36px 48px; align-items: center; gap: 8px; }
   .cropper-zoom[hidden] { display: none; }
@@ -7667,6 +7781,8 @@ ${describePlan(plan)}`, { okLabel: "套用變更" });
   .product-image-cropper:has(.cropper-v2) { display: grid !important; place-items: center !important; box-sizing: border-box; padding: max(12px, env(safe-area-inset-top, 0px)) 12px max(12px, env(safe-area-inset-bottom, 0px)) !important; overflow-y: auto; }
   .cropper-v2 { width: min(420px, 100%) !important; max-width: 100% !important; box-sizing: border-box; margin: auto !important; }
   /* 裁切後上傳中：縮圖蓋一層「上傳中」 */
+  .adminx [data-field="image"] .op-btn:disabled { opacity: .45; }
+  @media (max-width: 860px) { .adminx [data-field="image"] .ops .op-btn { min-height: 40px; } }
   .thumb.is-uploading { position: relative; }
   .thumb.is-uploading::after { content: "上傳中…"; position: absolute; inset: 0 0 auto; display: grid; place-items: center; aspect-ratio: 1 / 1; background: rgba(255, 255, 255, .7); color: #0f5f57; font-size: 13px; font-weight: 800; }
   /* 商品圖片右上角：1:1 裁切／原圖 標籤 */
@@ -7971,6 +8087,22 @@ ${describePlan(plan)}`, { okLabel: "套用變更" });
   @container product-commerce (max-width: 659px) {
     body:has(.commerce-admin) .adminx .product-commerce-panel .product-commerce-sku:not(.is-simple) { margin: 10px 0 0 !important; padding: 12px !important; border: 1px solid var(--sales-line) !important; border-radius: 12px !important; background: #fff; box-shadow: 0 2px 6px rgba(28, 67, 70, .06); }
     body:has(.commerce-admin) .adminx .product-commerce-panel .product-commerce-sku:not(.is-simple) .product-commerce-sku__identity { padding-bottom: 0; border-bottom: 0; }
+  }
+  /* 桌面：外框與下方「品項全名」等欄位同寬（最寬 1000px、置中） */
+  @media (min-width: 1025px) {
+    body:has(.commerce-admin) .adminx .product-commerce-panel { width: 100%; max-width: 1000px; margin-inline: auto; box-sizing: border-box; }
+  }
+  /* 桌面無規格商品：售價、庫存、最低購買數量、多件優惠同一列；優惠區間列在下方整列 */
+  @media (min-width: 1240px) {
+    body:has(.commerce-admin) .adminx .product-commerce-panel:has(> .product-sales-terms.is-simple):not(.is-collapsed) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 10px; align-items: end; }
+    body:has(.commerce-admin) .adminx .product-commerce-panel:has(> .product-sales-terms.is-simple) > * { grid-column: 1 / -1; }
+    body:has(.commerce-admin) .adminx .product-commerce-panel:has(> .product-sales-terms.is-simple) > .product-commerce-table { grid-column: 1; }
+    body:has(.commerce-admin) .adminx .product-commerce-panel:has(> .product-sales-terms.is-simple):not(.is-collapsed) > .product-sales-terms.is-simple,
+    body:has(.commerce-admin) .adminx .product-commerce-panel:has(> .product-sales-terms.is-simple):not(.is-collapsed) > .product-sales-terms.is-simple > .product-sales-terms__content { display: contents; }
+    body:has(.commerce-admin) .adminx .product-commerce-panel:has(> .product-sales-terms.is-simple) .product-sales-terms__row { grid-column: 2; }
+    body:has(.commerce-admin) .adminx .product-commerce-panel:has(> .product-sales-terms.is-simple) .product-price-tiers { grid-column: 1 / -1; margin-top: 10px; }
+    body:has(.commerce-admin) .adminx .product-commerce-panel:has(> .product-sales-terms.is-simple) .product-price-tiers__hint { grid-column: 1 / -1; margin-top: 6px; }
+    body:has(.commerce-admin) .adminx .product-commerce-panel:has(> .product-sales-terms.is-simple) .product-price-tiers__heading button { padding: 0 6px !important; white-space: nowrap; }
   }
   /* ══ 銷售資訊：統一風格（結束） ══ */
 </style>

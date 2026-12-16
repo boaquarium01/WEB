@@ -1,8 +1,8 @@
 import type { ProductContent, SanityImageAsset } from './types';
 
-/** Preserve gallery order, crop metadata and stable keys; append missing option assets. */
-export function mergeSpecificationGallery(gallery: SanityImageAsset[], specifications: Array<{ options?: Array<{ image?: SanityImageAsset | null }> }>): SanityImageAsset[] {
-	const seen = new Set<string>();
+/** Preserve gallery order, crop metadata and stable keys; append missing option assets. The main image, when given, is never repeated. */
+export function mergeSpecificationGallery(gallery: SanityImageAsset[], specifications: Array<{ options?: Array<{ image?: SanityImageAsset | null }> }>, mainImageRef?: string | null): SanityImageAsset[] {
+	const seen = new Set<string>(mainImageRef ? [mainImageRef] : []);
 	return [...gallery, ...specifications.slice(0, 1).flatMap((group) => group.options?.map((option) => option.image).filter((image): image is SanityImageAsset => Boolean(image?.asset?._ref)) ?? [])]
 		.filter((image) => {
 			const ref = image.asset?._ref;

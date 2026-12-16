@@ -3,11 +3,12 @@ import SiteLayout from '../layouts/SiteLayout.astro';
 import ProductGridStagger from './ProductGridStagger.astro';
 import { pageTitle } from '../config/site';
 import { formatTwd } from '../lib/services/catalog';
-import { CATALOG_PAGE_SIZE as pageSize, filterCatalog, type CatalogData } from '../lib/catalog-page';
+import { catalogPageNumbers, catalogPageSize, filterCatalog, type CatalogData } from '../lib/catalog-page';
 
 /** 資料與轉址由 pages/products/[slug].astro 處理（元件裡不能轉址，會變成空白頁） */
 const { page, data } = Astro.props as { page: number; data: CatalogData };
 const { categories, products: allProducts } = data;
+const pageSize = catalogPageSize(Astro.request);
 const { activeCategory, query } = filterCatalog(data, Astro.url);
 const sortChoices = [{ value:'recommended', label:'綜合推薦' }, { value:'newest', label:'最新' }, { value:'price-asc', label:'價格低到高' }, { value:'price-desc', label:'價格高到低' }];
 const requestedSort = Astro.url.searchParams.get('sort') ?? 'recommended';
@@ -39,6 +40,7 @@ const cardItems = products.map((product) => ({
 	excerpt: product.excerpt ?? '',
 	categoryLabel: product.categoryLabel ?? undefined,
 	imageUrl: product.imageUrl,
+	tag: product.hasPriceTiers && product.priceMin ? '多件優惠' : undefined,
 	priceLabel: product.priceMin && product.priceMax ? (product.priceMin === product.priceMax ? formatTwd(product.priceMin) : `${formatTwd(product.priceMin)}–${new Intl.NumberFormat('zh-TW').format(product.priceMax)}`) : '價格洽詢',
 }));
 const allCategoryParams = new URLSearchParams();
@@ -59,10 +61,9 @@ const seoDescription = activeCategoryLabel
 const seoBreadcrumbs = activeCategoryLabel
 	? [{ name: '全部商品', path: '/products/1' }, { name: activeCategoryLabel, path: `/products/1?category=${encodeURIComponent(activeCategory)}` }]
 	: [{ name: '全部商品', path: '/products/1' }];
-Astro.response.headers.set(
-	'Cache-Control',
-	'public, max-age=0, s-maxage=30, stale-while-revalidate=120, must-revalidate',
-);
+/** 手機與桌面每頁筆數不同，不可放進共用快取 */
+Astro.response.headers.set('Cache-Control', 'private, max-age=0, must-revalidate');
+Astro.response.headers.set('Vary', 'User-Agent');
 ---
 
 <SiteLayout
@@ -88,6 +89,7 @@ Astro.response.headers.set(
 			</details>
 		</div>
 	</form>
+	<div class="catalog-layout">
 	<nav class="catalog-category-nav" aria-label="商品分類">
 		<div class="catalog-category-track">
 			<a class:list={['catalog-category-link', !activeCategory && 'is-active']} href={allCategoryUrl} aria-current={!activeCategory ? 'page' : undefined}>全部</a>
@@ -105,22 +107,39 @@ Astro.response.headers.set(
 			</div>
 		</details>
 	</nav>
-	{products.length === 0 ? <p class="catalog-empty">沒有符合條件的商品，請調整搜尋條件。</p> : <ProductGridStagger items={cardItems} />}
+	<div class="catalog-results">
+	{products.length === 0 ? <p class="catalog-empty">沒有符合條件的商品，請調整搜尋條件。</p> : <ProductGridStagger items={cardItems} square />}
 	{pageCount > 1 && (
 		<nav class="pagination" aria-label="商品列表分頁">
-			{page > 1 ? <a class="page-btn" href={`/products/${page - 1}${qs}`} rel="prev">上一頁</a> : <span class="page-btn is-disabled" aria-disabled="true">上一頁</span>}
-			<span class="page-position" aria-current="page">第 {page} / {pageCount} 頁</span>
-			{page < pageCount ? <a class="page-btn" href={`/products/${page + 1}${qs}`} rel="next">下一頁</a> : <span class="page-btn is-disabled" aria-disabled="true">下一頁</span>}
+			{page > 1
+				? <a class="page-arrow" href={`/products/${page - 1}${qs}`} rel="prev" aria-label="上一頁"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg></a>
+				: <span class="page-arrow is-disabled" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7" /></svg></span>}
+			{catalogPageNumbers(page, pageCount).map((n) => n === null
+				? <span class="page-gap" aria-hidden="true">…</span>
+				: n === page
+					? <span class="page-num is-current" aria-current="page" aria-label={`第 ${n} 頁，目前頁`}>{n}</span>
+					: <a class="page-num" href={`/products/${n}${qs}`} aria-label={`第 ${n} 頁`}>{n}</a>)}
+			{page < pageCount
+				? <a class="page-arrow" href={`/products/${page + 1}${qs}`} rel="next" aria-label="下一頁"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg></a>
+				: <span class="page-arrow is-disabled" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></svg></span>}
 		</nav>
 	)}
+	</div>
+	</div>
 </SiteLayout>
 
 <style>
 	.crumb{margin:0 0 1.25rem;color:#666;font-size:.875rem}.crumb a{color:#111;text-decoration:underline;text-underline-offset:3px}.crumb span{margin:0 6px;color:#bbb}
 	.catalog-toolbar{width:100%;max-width:28rem;margin:0 auto .4rem}.catalog-search-row{display:flex;align-items:stretch;min-width:0}.catalog-input-wrap{position:relative;display:flex;align-items:center;flex:1 1 auto;min-width:0;height:46px;box-sizing:border-box;overflow:hidden;border:1px solid #d5dfd9;border-radius:12px;background:#fff;transition:border-color .15s ease,box-shadow .15s ease}.catalog-input-wrap:focus-within{border-color:var(--aq-primary);box-shadow:0 0 0 3px var(--aq-primary-soft)}.catalog-input-icon{position:absolute;left:15px;color:var(--aq-muted);font-size:.85rem;opacity:.75;pointer-events:none}.catalog-input--search{width:100%;min-width:0;min-height:44px;box-sizing:border-box;padding:8px 78px 8px 39px;border:0;background:transparent;color:var(--aq-ink);font-size:16px;line-height:1.4}.catalog-input--search:focus{outline:none}.catalog-search-submit{position:absolute;top:4px;right:4px;bottom:4px;min-width:62px;padding:0 13px;border:0;border-radius:8px;background:var(--aq-primary);color:#fff;font-size:13px;font-weight:700;cursor:pointer;transition:background .15s}.catalog-search-submit:hover{background:var(--aq-primary-dark)}.catalog-category-nav{position:relative;display:flex;align-items:center;min-height:44px;margin:0 auto 1rem;padding-right:38px;border-bottom:1px solid color-mix(in srgb,var(--aq-ink) 10%,transparent)}.catalog-category-track{display:flex;align-items:stretch;gap:clamp(1rem,2.2vw,1.75rem);width:100%;overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;scroll-snap-type:x proximity;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}.catalog-category-track::-webkit-scrollbar{display:none}.catalog-category-link{scroll-snap-align:start}.catalog-category-link{position:relative;display:inline-flex;align-items:center;flex:0 0 auto;min-height:44px;color:var(--aq-ink);font-size:.875rem;text-decoration:none;transition:color .15s}.catalog-category-link:hover,.catalog-category-link.is-active{color:var(--aq-primary-dark)}.catalog-category-link.is-active{font-weight:750}.catalog-category-link.is-active::after{position:absolute;right:0;bottom:-1px;left:0;height:3px;border-radius:3px 3px 0 0;background:var(--aq-primary);content:""}.catalog-category-more{position:absolute;top:4px;right:0;z-index:10}.catalog-category-more summary{display:grid;width:34px;height:34px;place-items:center;border:1px solid color-mix(in srgb,var(--aq-ink) 15%,transparent);border-radius:9px;background:var(--aq-sand);color:var(--aq-ink);list-style:none;cursor:pointer}.catalog-category-more summary::-webkit-details-marker{display:none}.catalog-category-more[open] summary i{transform:rotate(180deg)}.catalog-category-more summary i{font-size:.7rem;transition:transform .15s}.catalog-category-menu{position:absolute;top:calc(100% + 8px);right:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;width:min(20rem,calc(100vw - 2.5rem));padding:8px;border:1px solid color-mix(in srgb,var(--aq-ink) 10%,transparent);border-radius:14px;background:#fff;box-shadow:0 14px 38px rgba(26,34,33,.16)}.catalog-category-option{padding:10px 12px;border-radius:9px;color:var(--aq-ink);font-size:.875rem;text-decoration:none}.catalog-category-option:hover,.catalog-category-option.is-active{background:var(--aq-primary-soft);color:var(--aq-primary-dark)}.visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.catalog-empty{margin:2rem 0;text-align:center;color:#666;font-size:.9375rem}
-	.pagination{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px;margin-top:1rem;padding-top:1rem;border-top:1px solid #eee}.page-btn{padding:8px 14px;border:1px solid #ccc;border-radius:8px;background:#fff;color:#111;font-size:.875rem;font-weight:600;text-decoration:none;transition:transform .2s,box-shadow .2s,background .15s,border-color .15s}.page-btn:hover:not(.is-disabled){background:#f5f5f5}.page-btn.is-disabled{border-color:#e5e5e5;color:#bbb;cursor:not-allowed}.page-position{min-width:5.5rem;text-align:center;color:var(--aq-muted);font-size:.875rem;font-variant-numeric:tabular-nums}
-	@media(hover:hover) and (pointer:fine){.page-btn:hover:not(.is-disabled){transform:translateY(-2px);box-shadow:0 4px 12px rgba(26,34,33,.08)}}
-	@media(max-width:640px){.catalog-toolbar{max-width:100%;margin-bottom:.25rem}.catalog-category-nav{margin-bottom:.75rem;padding-right:42px;padding-left:3px}.catalog-category-track{gap:1rem}.catalog-category-link{font-size:.8125rem}.catalog-category-more{right:2px}.catalog-category-menu{grid-template-columns:repeat(2,minmax(0,1fr))}.pagination{margin-top:.75rem;padding-top:.75rem}}
+	.pagination{display:flex;align-items:center;justify-content:center;gap:clamp(4px,1.6vw,18px);margin-top:1.75rem}
+	.page-num,.page-arrow,.page-gap{display:grid;place-items:center;min-width:40px;height:40px;padding:0 6px;box-sizing:border-box;border-radius:4px;color:var(--aq-muted);font-size:1.0625rem;font-variant-numeric:tabular-nums;text-decoration:none;transition:color .15s,background .15s}
+	.page-num.is-current{background:var(--aq-primary);color:#fff;font-weight:700}
+	@media(max-width:640px){.pagination{gap:2px}.page-num,.page-arrow,.page-gap{flex:0 1 40px;min-width:0;padding:0}}
+	.page-arrow svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+	.page-arrow.is-disabled{opacity:.35}
+	.page-num:focus-visible,.page-arrow:focus-visible{outline:2px solid var(--aq-primary);outline-offset:2px}
+	@media(hover:hover) and (pointer:fine){a.page-num:hover,a.page-arrow:hover{background:var(--aq-primary-soft);color:var(--aq-primary-dark)}}
+	@media(max-width:640px){.catalog-toolbar{max-width:100%;margin-bottom:.25rem}.catalog-category-nav{margin-bottom:.75rem;padding-right:42px;padding-left:3px}.catalog-category-track{gap:1rem}.catalog-category-link{font-size:.8125rem}.catalog-category-more{right:2px}.catalog-category-menu{grid-template-columns:repeat(2,minmax(0,1fr))}.pagination{margin-top:1.25rem}}
 
 	.catalog-search-row { gap:8px; }
 	.catalog-sort { position:relative; flex:none; z-index:20; }
@@ -145,6 +164,19 @@ Astro.response.headers.set(
 	@media(max-width:640px){:global(body:has(.catalog-toolbar) > main.page-main){padding-top:10px}.catalog-toolbar{margin-bottom:10px}.catalog-category-nav{min-height:38px;margin-bottom:10px}.catalog-category-link{min-height:38px}.catalog-category-more{top:2px}}
 	/* 搜尋列置中（含 PWA 寬視窗） */
 	.catalog-toolbar{margin-left:auto !important;margin-right:auto !important}
+
+	/* 桌面版：分類在左側第一欄直向排列，商品在右側；平板與手機維持橫向分類列 */
+	@media (min-width: 1024px) {
+		.catalog-toolbar { margin-bottom: 20px; }
+		.catalog-layout { display: grid; grid-template-columns: 160px minmax(0, 1fr); align-items: start; gap: 20px; }
+		.catalog-category-nav { display: block; min-height: 0; margin: 0; padding: 0; border-bottom: 0; }
+		.catalog-category-track { flex-direction: column; gap: 2px; overflow: visible; white-space: normal; -webkit-mask-image: none; mask-image: none; }
+		.catalog-category-link { min-height: 38px; padding: 6px 6px 6px 14px; box-sizing: border-box; border-radius: 8px; line-height: 1.35; }
+		.catalog-category-link:hover, .catalog-category-link.is-active { background: var(--aq-primary-soft); }
+		.catalog-category-link.is-active::after { top: 8px; right: auto; bottom: 8px; left: 4px; width: 3px; height: auto; border-radius: 3px; }
+		.catalog-category-link:focus-visible { outline: 2px solid var(--aq-primary); outline-offset: -2px; }
+		.catalog-category-more { display: none; }
+	}
 </style>
 <script>
 	/* 分類列可左右滑；目前所在分類自動捲進畫面中間 */

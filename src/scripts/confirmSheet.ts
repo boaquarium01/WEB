@@ -6,13 +6,14 @@
  * 表單：<form data-confirm="訊息" data-confirm-danger>，由 initConfirmForms 統一攔截。
  * 程式：if (!(await askConfirm('訊息'))) return;
  */
-type SheetOptions = { okLabel?: string; cancelLabel?: string; danger?: boolean };
+type SheetOptions = { okLabel?: string; cancelLabel?: string; danger?: boolean; /** 儲存前還能反悔的操作：確認鍵馬上可以按 */ instant?: boolean };
 type SheetParts = { dialog: HTMLDialogElement; message: HTMLElement; input: HTMLInputElement; cancel: HTMLButtonElement; ok: HTMLButtonElement };
 
 let parts: SheetParts | null = null;
 let settle: ((ok: boolean) => void) | null = null;
 /** 表單送出後頁面會跳轉，按下確認時保留彈窗並顯示處理中 */
 let holdAfterOk = false;
+let unlockTimer = 0;
 
 function finish(ok: boolean) {
 	const done = settle;
@@ -84,9 +85,10 @@ function openSheet(message: string, options: SheetOptions & { hideCancel?: boole
 	sheet.ok.classList.toggle('is-danger', Boolean(options.danger));
 	// 危險操作：「返回」放在右邊（手指原本按的位置），確認鍵 1 秒後才能按，避免連點誤觸
 	sheet.dialog.classList.toggle('is-danger', Boolean(options.danger));
-	if (options.danger) {
+	window.clearTimeout(unlockTimer); // 上一個彈窗的計時不能提早解鎖這一個
+	if (options.danger && !options.instant) {
 		sheet.ok.disabled = true;
-		window.setTimeout(() => { if (settle) sheet.ok.disabled = false; }, 1000);
+		unlockTimer = window.setTimeout(() => { if (settle) sheet.ok.disabled = false; }, 1000);
 	}
 	return new Promise((resolve) => {
 		settle = resolve;

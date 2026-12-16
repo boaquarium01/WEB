@@ -45,6 +45,8 @@ export type CatalogProductListItem = {
 	available: number;
 	inStock: boolean;
 	defaultSkuId: string | null;
+	/** 有設定多件優惠（列表顯示小標籤） */
+	hasPriceTiers?: boolean;
 };
 
 export type CatalogProductDetail = CatalogProductListItem & {
@@ -227,6 +229,17 @@ async function loadPriceTiers(productId: string) {
 	}
 }
 
+/** 有多件優惠的商品；讀取失敗時當作沒有，不影響列表 */
+async function loadTieredProductIds(): Promise<Set<string>> {
+	try {
+		const rows = await getDb().selectDistinct({ productId: productPriceTiers.productId }).from(productPriceTiers);
+		return new Set(rows.map((row) => row.productId));
+	} catch (error) {
+		console.error('[Catalog] price tier flags unavailable', error);
+		return new Set();
+	}
+}
+
 export async function listCatalogProducts(options?: {
 	categorySlug?: string;
 }): Promise<CatalogProductListItem[]> {
@@ -244,13 +257,13 @@ export async function listCatalogProducts(options?: {
 
 	if (filtered.length === 0) return [];
 
-	const pgMap = await loadOnlinePgRows(filtered.map((c) => c.sanityProductId));
+	const [pgMap, tieredIds] = await Promise.all([loadOnlinePgRows(filtered.map((c) => c.sanityProductId)), loadTieredProductIds()]);
 
 	const items: CatalogProductListItem[] = [];
 	for (const content of filtered) {
 		const rows = pgMap.get(content.sanityProductId) ?? [];
 		const item = mergeListItem(content, rows);
-		if (item) items.push(item);
+		if (item) items.push({ ...item, hasPriceTiers: tieredIds.has(item.productId) });
 	}
 
 	return items;

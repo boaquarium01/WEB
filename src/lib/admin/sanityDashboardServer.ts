@@ -467,7 +467,7 @@ export async function runSanityDashboardRequest(opts: {
 				patch.seoKeywords = normalizeSeoKeywords(data.seoKeywords);
 			}
 			if (data.seoDescription != null) patch.seoDescription = data.seoDescription;
-			let previousMedia: { gallery?: SanityImageAsset[]; specifications?: SanitySpecification[] } | null = null;
+			let previousMedia: { image?: SanityImageAsset; gallery?: SanityImageAsset[]; specifications?: SanitySpecification[] } | null = null;
 			if (data.specificationsEnabled != null) patch.specificationsEnabled = Boolean(data.specificationsEnabled);
 			if (data.specificationsEnabled === false) {
 				patch.specifications = [];
@@ -480,9 +480,9 @@ export async function runSanityDashboardRequest(opts: {
 					if (data.specificationsEnabled === true && specifications.length === 0) throw new Error('啟用商品規格時，至少新增一組規格');
 					const combinations = generateSpecificationCombinations(specifications);
 					const previous = await client.fetch<Record<string, unknown> | null>(
-						`*[_id == $id][0]{ gallery, specifications[]{ _key, options[]{ _key, name, image } }, variants[]{ _key, optionIds, option1Value, option2Value } }`, { id },
+						`*[_id == $id][0]{ image, gallery, specifications[]{ _key, options[]{ _key, name, image } }, variants[]{ _key, optionIds, option1Value, option2Value } }`, { id },
 					);
-					previousMedia = previous as { gallery?: SanityImageAsset[]; specifications?: SanitySpecification[] } | null;
+					previousMedia = previous as { image?: SanityImageAsset; gallery?: SanityImageAsset[]; specifications?: SanitySpecification[] } | null;
 					const oldSpecs = Array.isArray(previous?.specifications) ? previous.specifications as Array<Record<string, unknown>> : [];
 					const oldVariants = Array.isArray(previous?.variants) ? previous.variants as Array<Record<string, unknown>> : [];
 					const legacySpecs = oldSpecs.length ? oldSpecs : specifications;
@@ -532,8 +532,9 @@ export async function runSanityDashboardRequest(opts: {
 				patch.gallery = mixedImageRefs(galRaw);
 			}
 			if (Array.isArray(patch.specifications) || Object.prototype.hasOwnProperty.call(data, "gallery")) {
-				const media = previousMedia ?? await client.fetch<{ gallery?: SanityImageAsset[]; specifications?: SanitySpecification[] }>(`*[_id == $id][0]{ gallery, specifications[]{ options[]{ image } } }`, { id });
-				patch.gallery = mergeSpecificationGallery((patch.gallery ?? media?.gallery ?? []) as SanityImageAsset[], (patch.specifications ?? media?.specifications ?? []) as SanitySpecification[]);
+				const media = previousMedia ?? await client.fetch<{ image?: SanityImageAsset; gallery?: SanityImageAsset[]; specifications?: SanitySpecification[] }>(`*[_id == $id][0]{ image, gallery, specifications[]{ options[]{ image } } }`, { id });
+				const main = (patch.image ?? (unsetPaths.includes('image') ? null : media?.image)) as SanityImageAsset | null | undefined;
+				patch.gallery = mergeSpecificationGallery((patch.gallery ?? media?.gallery ?? []) as SanityImageAsset[], (patch.specifications ?? media?.specifications ?? []) as SanitySpecification[], main?.asset?._ref);
 			}
 			if (data.slug != null) {
 				if (await slugTaken(client, 'product', String(data.slug), id)) return slugConflict(String(data.slug));

@@ -1,7 +1,7 @@
 ---
 /** Numeric slugs restore V1's paginated catalog; other slugs remain product aliases. */
 import ProductCatalog from '../../components/ProductCatalog.astro';
-import { catalogRedirect } from '../../lib/catalog-page';
+import { catalogPageSize, catalogRedirect } from '../../lib/catalog-page';
 import { listCatalogCategories, listCatalogProducts } from '../../lib/services/catalog';
 export const prerender = false;
 
@@ -17,7 +17,7 @@ if (/^\d+$/.test(slug)) {
 const page = Number(slug);
 const [categories, products] = await Promise.all([listCatalogCategories(), listCatalogProducts()]);
 const data = { categories, products };
-const redirectTo = catalogRedirect(data, Astro.url, page);
+const redirectTo = catalogRedirect(data, Astro.url, page, catalogPageSize(Astro.request));
 if (redirectTo) return Astro.redirect(redirectTo, 302);
 ---
 <ProductCatalog page={page} data={data} />

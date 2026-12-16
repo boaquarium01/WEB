@@ -12,6 +12,8 @@ test('option images join gallery once while preserving original keys and crop', 
 	assert.equal(merged.length, 2);
 	assert.deepEqual(merged[0], image);
 	assert.deepEqual(mergeSpecificationGallery(merged, groups), merged);
+	// 主圖同時是規格圖時，不會再被補進圖庫
+	assert.ok(mergeSpecificationGallery([], groups, image.asset!._ref).every((item) => item.asset?._ref !== image.asset!._ref));
 });
 
 test('cart and storefront resolve images by stable variant identity after merchant SKU changes', () => {
