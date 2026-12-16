@@ -8077,14 +8077,14 @@ ${describePlan(plan)}`, { okLabel: "套用變更" });
   body:has(.commerce-admin) .adminx .product-commerce-table .product-commerce-sku:not(.is-simple) > .product-commerce-sku__extra[open] > summary::after { transform: rotate(180deg); }
   body:has(.commerce-admin) .adminx .product-commerce-table .product-commerce-sku:not(.is-simple) > .product-commerce-sku__extra > .product-commerce-sku__extra-fields { padding: 10px 0 0; }
   body:has(.commerce-admin) .adminx .product-commerce-sku__extra-fields input { height: 44px; border: 1px solid #cbd5e1; border-radius: 8px; }
-  .option-image-picker { width: min(440px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); margin: auto; padding: 18px; box-sizing: border-box; border: 0; border-radius: 16px; background: #fff; color: #16302c; box-shadow: 0 20px 60px rgba(15, 40, 36, .28); }
+  .option-image-picker { width: min(600px, calc(100vw - 24px)); max-width: none; max-height: calc(100dvh - 32px); margin: auto; padding: 16px; box-sizing: border-box; border: 0; border-radius: 16px; background: #fff; color: #16302c; box-shadow: 0 20px 60px rgba(15, 40, 36, .28); }
   .option-image-picker[open] { display: flex; flex-direction: column; gap: 14px; }
   .option-image-picker::backdrop { background: rgba(15, 40, 36, .45); }
   .option-image-picker h3 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
-  .option-image-picker__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; min-height: 0; padding: 3px; overflow-y: auto; }
-  .option-image-picker__grid button { aspect-ratio: 1 / 1; padding: 0; overflow: hidden; border: 1px solid #d2dae3; border-radius: 10px; background: #fff; cursor: pointer; }
+  .option-image-picker__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: max-content; align-content: start; gap: 12px; min-height: 0; padding: 3px; overflow-y: auto; overscroll-behavior: contain; }
+  .option-image-picker__grid button { display: block; width: 100%; padding: 0; overflow: hidden; border: 1px solid #d2dae3; border-radius: 10px; background: #fff; cursor: pointer; }
   .option-image-picker__grid button:hover, .option-image-picker__grid button:focus-visible { border-color: #0f766e; outline: 2px solid #0f766e; outline-offset: 0; }
-  .option-image-picker__grid img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .option-image-picker__grid img { display: block; width: 100%; height: auto; aspect-ratio: 1 / 1; object-fit: contain; }
   .option-image-picker__foot { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .option-image-picker__foot button { min-height: 44px; border: 1px solid #d2dae3; border-radius: 10px; background: #fff; color: #334155; font: inherit; font-weight: 700; cursor: pointer; }
   .option-image-picker__foot .is-primary { border-color: #0f766e; background: #0f766e; color: #fff; }
@@ -8160,6 +8160,20 @@ ${describePlan(plan)}`, { okLabel: "套用變更" });
     body:has(.commerce-admin) .adminx .product-commerce-panel:has(> .product-sales-terms.is-simple) .product-price-tiers { grid-column: 1 / -1; margin-top: 10px; }
     body:has(.commerce-admin) .adminx .product-commerce-panel:has(> .product-sales-terms.is-simple) .product-price-tiers__hint { grid-column: 1 / -1; margin-top: 6px; }
     body:has(.commerce-admin) .adminx .product-commerce-panel:has(> .product-sales-terms.is-simple) .product-price-tiers__heading button { padding: 0 6px !important; white-space: nowrap; }
+  }
+  /* 桌面窄視窗（PWA、半個螢幕）：面板放不下一列時，改成與手機相同的兩列、左右各半 */
+  @media (min-width: 641px) {
+    @container product-commerce (max-width: 589px) {
+      body:has(.commerce-admin) .adminx .product-commerce-panel .spec-inline { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+      body:has(.commerce-admin) .adminx .product-commerce-panel .spec-inline > label[data-column] { display: grid !important; grid-template-columns: 30px minmax(0, 1fr); gap: 6px; width: 100%; min-width: 0; }
+      body:has(.commerce-admin) .adminx .product-commerce-panel .spec-inline > label[data-column] > span { min-width: 0; text-align: center; white-space: nowrap; }
+      body:has(.commerce-admin) .adminx .product-commerce-panel .spec-inline > label[data-column] > input { width: 100% !important; min-width: 0; }
+      body:has(.commerce-admin) .adminx .product-commerce-panel .spec-inline > label[data-column='售價'] { grid-column: 1 !important; grid-row: 1 !important; }
+      body:has(.commerce-admin) .adminx .product-commerce-panel .spec-inline > label[data-column='商品數量'] { grid-column: 2 !important; grid-row: 1 !important; }
+      body:has(.commerce-admin) .adminx .product-commerce-panel .spec-inline > fieldset.product-commerce-sale-options { display: grid !important; grid-column: 1 !important; grid-row: 2 !important; justify-self: stretch; }
+      body:has(.commerce-admin) .adminx .product-commerce-panel .spec-inline > details.product-commerce-sku__extra > summary { grid-column: 2; grid-row: 2; justify-self: stretch; justify-content: center; height: 40px; }
+      body:has(.commerce-admin) .adminx .product-commerce-panel .spec-inline > details.product-commerce-sku__extra > .product-commerce-sku__extra-fields { grid-column: 1 / -1; grid-row: 3; }
+    }
   }
   /* ══ 銷售資訊：統一風格（結束） ══ */
 </style>
