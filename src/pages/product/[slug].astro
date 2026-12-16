@@ -2,7 +2,8 @@
 import { createHash } from 'node:crypto';
 import { defaultPurchasableSku } from '../../lib/sanity/specification-media';
 import SiteLayout from '../../layouts/SiteLayout.astro';
-import { pageTitle, productDescription } from '../../config/site';
+import { pageTitle } from '../../config/site';
+import { productSeoDescription, productSeoTitle } from '../../lib/product-seo';
 import { visibleSupplierName } from '../../lib/services/suppliers';
 import { portableTextToHtml } from '../../lib/portable-text';
 import {
@@ -56,8 +57,8 @@ const images = [...new Set([
 ---
 
 <SiteLayout
-	title={pageTitle(product.seoTitle?.trim() || product.name)}
-	description={product.seoDescription?.trim() || productDescription(product)}
+	title={pageTitle(productSeoTitle(product))}
+	description={productSeoDescription(product)}
 	ogImage={product.imageUrl ?? product.galleryUrls[0] ?? undefined}
 	breadcrumbs={[
 		{ name: '全部商品', path: '/products/1' },

@@ -35,11 +35,19 @@ const adminBasePath = getAdminBasePath();
 const shopAdminHref = `${adminBasePath}/shop`;
 const shopProductsHref = `${shopAdminHref}/products`;
 const supplierOptions = (await getSuppliers()).map((item) => item.name);
+/** 一開始就輸出最終版面（分頁鈕、分類與篩選列），資料回來時只換內容，不會跳動 */
+const requestedModel = Astro.url.searchParams.get('model');
+const initialModel = requestedModel === 'category' || requestedModel === 'promotion' ? requestedModel : 'product';
+const initialIsProduct = initialModel === 'product';
 ---
 
 <AdminLayout title="商品管理｜水博館水族官方網站後台" description="官網內容、圖片、價格與庫存整合管理">
   <div
     class="adminx"
+    data-model={initialModel}
+    data-category-sort-mode={initialModel === 'category' ? '1' : '0'}
+    data-product-sort-mode="0"
+    data-mobile-panel="list"
     data-schemas={JSON.stringify(schemas)}
     data-defs={JSON.stringify(defs)}
     data-base={base}
@@ -51,22 +59,22 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
     <section class="workspace">
       <aside class="listpane">
         <div class="listpane__filters">
-          <select id="categoryFilter" class="search search--category" style="display:none;">
+          <select id="categoryFilter" class="search search--category" aria-label="商品分類" style={initialIsProduct ? 'display:block;' : 'display:none;'}>
             <option value="">分類</option>
           </select>
           <button id="editCategoriesBtn" type="button" class="category-edit-entry" style="display:none;">
             <i class="fa-solid fa-folder-tree" aria-hidden="true"></i><span>編輯分類</span>
           </button>
-          <label class="icon-select icon-select--sort" title="排序"><i class="fa-solid fa-arrow-down-wide-short" aria-hidden="true"></i><select id="productListSort" class="search search--sort" aria-label="商品排序" style="display:none;">
+          <label class="icon-select icon-select--sort" title="排序" hidden={!initialIsProduct}><i class="fa-solid fa-arrow-down-wide-short" aria-hidden="true"></i><select id="productListSort" class="search search--sort" aria-label="商品排序" style="display:none;">
             <ProductListOptions kind="sort" />
           </select></label>
-          <label class="icon-select icon-select--status" title="狀態篩選"><i class="fa-solid fa-filter" aria-hidden="true"></i><select id="productStatusFilter" class="search search--status" aria-label="商品狀態篩選" style="display:none;">
+          <label class="icon-select icon-select--status" title="狀態篩選" hidden={!initialIsProduct}><i class="fa-solid fa-filter" aria-hidden="true"></i><select id="productStatusFilter" class="search search--status" aria-label="商品狀態篩選" style="display:none;">
             <ProductListOptions kind="status" />
           </select></label>
           <button id="searchToggle" class="search-toggle" type="button" aria-label="展開搜尋" aria-expanded="false" aria-controls="productSearchField"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></button>
           <div id="productSearchField" class="search-wrap">
             <span class="search-icon" aria-hidden="true"><i class="fa-solid fa-magnifying-glass"></i></span>
-            <input id="searchInput" type="search" aria-label="搜尋目前清單" class="search search--with-icon" placeholder="搜尋目前清單..." />
+            <input id="searchInput" type="search" aria-label="搜尋目前清單" class="search search--with-icon" placeholder="名稱、貨號、廠商、規格" autocomplete="off" enterkeyhint="search" />
           </div>
         </div>
         <div id="listCount" class="count">載入中...</div>
@@ -81,7 +89,12 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
           <div class="center-nav__meta">
             <span id="sectionLabelDesktop" class="section-label section-label--desktop" aria-live="polite">商品</span>
           </div>
-          <div id="modelTabs" class="tabs"></div>
+          <div id="modelTabs" class="tabs">
+            <button type="button" class:list={['tab', { 'is-active': initialModel === 'promotion' }]}><i class="fa-solid fa-tags" aria-hidden="true"></i><span>促銷</span></button>
+            <button type="button" class:list={['tab', { 'is-active': initialIsProduct }]}><i class="fa-solid fa-box-open" aria-hidden="true"></i><span>商品</span></button>
+            <a class="tab" href={shopProductsHref}><i class="fa-solid fa-boxes-stacked" aria-hidden="true"></i><span>庫存</span></a>
+            <button type="button" class:list={['tab', { 'is-active': initialModel === 'category' }]}><i class="fa-solid fa-arrow-down-wide-short" aria-hidden="true"></i><span>排序</span></button>
+          </div>
         </div>
         <div class="actions">
           <div class="adv-wrap">
@@ -242,6 +255,7 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
     import { normalizeSpecifications, generateSpecificationCombinations } from '../../../lib/sanity/specifications';
     import { validateQuantityPriceTiers } from '../../../lib/services/quantity-pricing';
     import { selectProductEditorSkus } from '../../../lib/services/product-sku-identity';
+    import { highlightSegments, searchProducts } from '../../../lib/admin/product-search';
     import { createBodyEditor } from '../../../scripts/richBody';
     import { exportProductsExcel, previewProductsExcel, applyProductPlan, describePlan, planCount } from '../../../scripts/productExcel';
 
@@ -985,7 +999,8 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
       editableRows.forEach((row) => {
         const id = String(row?.sanityProductId ?? '').trim();
         if (!id) return;
-        const current = grouped.get(id) ?? { prices: [], stock: 0, unlimited: false, hasSellableSku: false };
+        const current = grouped.get(id) ?? { prices: [], stock: 0, unlimited: false, hasSellableSku: false, codes: [] };
+        [row?.sku, row?.sourceSku, row?.barcode].forEach((code) => { if (code) current.codes.push(String(code)); });
         const price = Number(row?.sellingPrice);
         const onHand = Number(row?.onHand);
         if (Number.isFinite(price) && price > 0) current.prices.push(price);
@@ -1008,6 +1023,7 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
           price: minPrice,
           stock: value.unlimited ? Number.POSITIVE_INFINITY : value.stock,
           canSell: value.hasSellableSku,
+          codes: value.codes,
           priceText,
           stockText: value.unlimited ? '庫存 不限量' : `庫存 ${value.stock.toLocaleString('zh-TW')}`
         });
@@ -2444,7 +2460,7 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
 
       entryList.classList.remove('entry-list--product-sort');
 
-      const q = String(searchInput.value ?? '').trim().toLowerCase();
+      const q = String(searchInput.value ?? '').trim();
       const titleKey = defs[state.model].title;
       let items = [...state.entries];
       let categoryName = () => '';
@@ -2510,7 +2526,36 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
         const pinned = state.pinnedIds ?? [];
         if (pinned.length) items.sort((a, b) => (pinned.includes(kOf(b)) ? 1 : 0) - (pinned.includes(kOf(a)) ? 1 : 0));
       }
-      items = items.filter((x) => String(x[titleKey] ?? '').toLowerCase().includes(q));
+      const searchReasons = new Map();
+      let searchApproximate = false;
+      if (q) {
+        const result = searchProducts(items, q, (row) => {
+          if (state.model !== 'product') return { name: String(row[titleKey] ?? '') };
+          const commerce = state.commerceSummary.get(kOf(row));
+          return {
+            name: String(row[titleKey] ?? ''),
+            category: categoryName(row),
+            supplier: String(row.supplier ?? ''),
+            excerpt: String(row.excerpt ?? ''),
+            codes: [...(commerce?.codes ?? []), String(row.slug ?? '')],
+            specs: row.__listOnly ? (row.searchSpecs ?? []).filter(Boolean) : (row.specifications ?? []).flatMap((spec) => (spec?.options ?? []).map((option) => `${spec.name ?? ''} ${option?.name ?? ''}`.trim())),
+            tags: [
+              ...(row.enabled ? ['上架', '已上架'] : ['未上架', '下架']),
+              ...(commerce ? (commerce.canSell ? ['販售'] : ['禁售']) : ['未同步']),
+              ...(commerce?.stock === 0 ? ['缺貨', '無庫存', '沒庫存'] : []),
+              ...(commerce?.price == null ? ['無價格', '價格洽詢', '未定價'] : []),
+              ...(row.featured ? ['熱銷'] : []),
+              ...(row.heroSpotlight ? ['主打'] : []),
+            ],
+          };
+        });
+        searchApproximate = result.approximate;
+        result.hits.forEach((hit) => { if (hit.reason) searchReasons.set(hit.item, hit.reason); });
+        // 使用者自己選了名稱／價格／庫存排序時，保留該排序
+        const keepSort = state.model === 'product' && !result.approximate && String(productListSort.value || 'updated-desc') !== 'updated-desc';
+        const matched = new Set(result.hits.map((hit) => hit.item));
+        items = keepSort ? items.filter((row) => matched.has(row)) : result.hits.map((hit) => hit.item);
+      }
       let appendBatch = false, totalProducts = items.length;
       if (state.model === 'product') {
         const key = JSON.stringify([state.model, q, categoryFilter.value, productStatusFilter.value, productListSort.value, items.map(kOf)]);
@@ -2521,8 +2566,27 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
         if (appendBatch) productListShown = Math.min(totalProducts, productListShown + PRODUCT_LIST_BATCH_SIZE);
         items = items.slice(appendBatch ? previousShown : 0, productListShown);
       } else { productListKey = ''; productListShown = PRODUCT_LIST_BATCH_SIZE; }
-      listCount.textContent = '';
+      listCount.textContent = !q ? '' : !totalProducts ? '' : searchApproximate ? `找不到「${q}」，以下是相近的商品` : `找到 ${totalProducts} 筆`;
+      listCount.classList.toggle('count--search', Boolean(listCount.textContent));
       if (!appendBatch) entryList.innerHTML = '';
+      if (q && !totalProducts) {
+        const empty = document.createElement('div');
+        empty.className = 'search-empty';
+        const text = document.createElement('p');
+        const filtered = state.model === 'product' && (categoryFilter.value || productStatusFilter.value !== 'all');
+        text.textContent = filtered ? `在目前的分類／狀態篩選中找不到「${q}」` : `找不到「${q}」`;
+        const reset = document.createElement('button');
+        reset.type = 'button';
+        reset.textContent = filtered ? '改搜尋全部商品' : '清除搜尋';
+        reset.onclick = () => {
+          if (filtered) { categoryFilter.value = ''; productStatusFilter.value = 'all'; }
+          else { searchInput.value = ''; searchToggle.classList.remove('has-query'); }
+          drawList();
+          searchInput.focus();
+        };
+        empty.append(text, reset);
+        entryList.appendChild(empty);
+      }
       items.forEach((row) => {
         const b = document.createElement('button');
         b.type = 'button';
@@ -2562,7 +2626,14 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
 
           const titleEl = document.createElement('span');
           titleEl.className = 'item__title';
-          titleEl.textContent = title;
+          if (q) highlightSegments(title, q).forEach((part) => {
+            if (!part.mark) { titleEl.append(part.text); return; }
+            const mark = document.createElement('mark');
+            mark.className = 'search-mark';
+            mark.textContent = part.text;
+            titleEl.appendChild(mark);
+          });
+          else titleEl.textContent = title;
           titleEl.title = title;
           row1.appendChild(titleEl);
 
@@ -2614,6 +2685,14 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
           commerceMeta.append(priceMeta, stockMeta);
 
           main.append(row1, meta, commerceMeta);
+          const reason = searchReasons.get(row);
+          if (reason) {
+            const reasonEl = document.createElement('span');
+            reasonEl.className = 'item__searchReason';
+            reasonEl.textContent = `符合 ${reason}`;
+            reasonEl.title = reasonEl.textContent;
+            main.appendChild(reasonEl);
+          }
           b.append(thumbWrap, main);
         } else {
           b.className = `item ${isActive ? 'is-active' : ''}`;
@@ -2713,13 +2792,14 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
     /** 商品分頁必備：篩選下拉與表單分類選項（排序模式會略過 drawForm，須單獨載入） */
     async function ensureProductCategoryFilter() {
       const prev = String(categoryFilter.value ?? '').trim();
-      const cat = await api('/api/categories?fields[0]=name&fields[1]=orderRank&pagination[pageSize]=200');
-      state.categoryOptions = sortCategoriesByOrderRank(Array.isArray(cat?.data) ? cat.data : []);
+      // 先把整列排好再等分類資料，避免載入途中跳動
       categoryFilter.style.display = 'block';
       editCategoriesBtn.style.display = isProductSortMode() ? 'inline-flex' : 'none';
       productListSort.style.display = isProductSortMode() ? 'none' : 'block';
       productStatusFilter.style.display = isProductSortMode() ? 'none' : 'block';
       [productListSort, productStatusFilter].forEach((select) => { if (select.parentElement?.classList.contains('icon-select')) select.parentElement.hidden = isProductSortMode(); });
+      const cat = await api('/api/categories?fields[0]=name&fields[1]=orderRank&pagination[pageSize]=200');
+      state.categoryOptions = sortCategoriesByOrderRank(Array.isArray(cat?.data) ? cat.data : []);
       categoryFilter.innerHTML = '<option value="">分類</option>';
       state.categoryOptions.forEach((x) => {
         const o = document.createElement('option');
@@ -3864,10 +3944,10 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
     searchToggle.addEventListener('click', () => setSearchExpanded(searchToggle.getAttribute('aria-expanded') !== 'true'));
     searchInput.addEventListener('keydown', (event) => { if (event.key === 'Escape' && searchFilters.classList.contains('is-search-open')) { event.preventDefault(); setSearchExpanded(false); } });
     searchInput.addEventListener('input', () => { searchToggle.classList.toggle('has-query', Boolean(searchInput.value.trim())); });
-    searchInput.addEventListener('input', () => {
-      if (isProductSortMode()) return;
-      drawList();
-    });
+    const runSearch = () => { if (!isProductSortMode()) drawList(); };
+    // 注音／倉頡選字途中先不搜尋，選好字再更新清單
+    searchInput.addEventListener('input', (event) => { if (!event.isComposing) runSearch(); });
+    searchInput.addEventListener('compositionend', runSearch);
     categoryFilter.addEventListener('change', drawList);
     editCategoriesBtn.addEventListener('click', async () => {
       if (!(await confirmDiscardIfDirty())) return;
@@ -4078,6 +4158,8 @@ ${describePlan(plan)}`, { okLabel: "套用變更" });
 </AdminLayout>
 
 <style is:global>
+  /* 預留捲軸空間：商品資料載入後頁面變長，版面不會跟著變窄 */
+  html:has(.adminx) { scrollbar-gutter: stable; }
   .line-float { display: none !important; }
   .mobile-sanity-bar,
   .mobile-hub {
@@ -7584,6 +7666,12 @@ ${describePlan(plan)}`, { okLabel: "套用變更" });
   .adminx[data-model='product'] #entryList > .item.item--catalog .item__stock.is-empty { color:#ad5745; }
 
   .search-toggle { display:none; }
+  .adminx:is([data-model='product'],[data-model='promotion']) .listpane .count.count--search { display:block; margin:0; padding:6px 2px; font-size:13px; line-height:1.5; color:#475569; overflow-wrap:anywhere; }
+  .adminx .search-mark { padding:0; border-radius:3px; background:#fdeeb5; color:inherit; }
+  .adminx .item__searchReason { display:block; width:100%; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left; font-size:12px; line-height:1.4; color:#0f766e; }
+  .adminx .search-empty { display:grid; justify-items:center; gap:12px; padding:32px 16px; text-align:center; color:#475569; }
+  .adminx .search-empty p { margin:0; overflow-wrap:anywhere; }
+  .adminx .search-empty button { min-height:42px; padding:0 16px; border:1px solid #8fcbb9; border-radius:10px; background:#e2f3ec; color:#0f5f57; font:inherit; cursor:pointer; }
   .adminx[data-model='product']:not([data-product-sort-mode='1']) .listpane__filters { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) 42px; gap:6px; align-items:center; }
   .adminx[data-model='product']:not([data-product-sort-mode='1']) .listpane__filters > select.search { width:100%; min-width:0; max-width:none; padding-inline:8px; }
   .adminx[data-model='product']:not([data-product-sort-mode='1']) .search-toggle { position:relative; display:grid; grid-column:4; grid-row:1; place-items:center; width:42px; min-height:42px; padding:0; border:1px solid var(--commerce-line,#d6e4e1); border-radius:10px; background:#fff; color:var(--commerce-primary-dark,#17695e); cursor:pointer; }

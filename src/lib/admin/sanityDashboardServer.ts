@@ -364,7 +364,7 @@ export async function runSanityDashboardRequest(opts: {
 			}
 			const listOnly = url.searchParams.get('view') === 'list-index';
 			const query = listOnly ? `*[_type == "product" && defined(slug.current)] | order(name asc) {
-				_id, _updatedAt, name, slug, enabled, sortOrder, featured, heroSpotlight, image,
+				_id, _updatedAt, name, slug, supplier, excerpt, "searchSpecs": specifications[].options[].name, enabled, sortOrder, featured, heroSpotlight, image,
 				specificationsEnabled, option1Name, variants[]{ _key },
 				"category": category->{ _id, name, "slug": slug.current }
 			}` : PRODUCT_FETCH;
