@@ -1461,6 +1461,8 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
     }
 
     function renderProductCommerceRows(rows, settings, live = null) {
+      // 清掉上一個商品的規格版面標記，否則無規格商品的售價／庫存會被一起隱藏（有規格時由 integrateSpecificationLayout 重新標記）
+      productCommercePanel.classList.remove('is-spec-single', 'is-spec-multi');
       const salesPanel = live ? productCommercePanel.querySelector('.product-sales-terms') : null;
       if (live) productCommercePanel.querySelector('.product-commerce-simple-sale')?.remove();
       if (!live) { productCommerceRows = rows; productCommerceSettings = settings; productSkuPreviewCache.clear(); }
@@ -1735,6 +1737,7 @@ const supplierOptions = (await getSuppliers()).map((item) => item.name);
       const slug = String(state.selected?.slug ?? '').trim();
       if (!sanityProductId) {
         // 新增中的商品：先填售價、數量，按一次「儲存」就連同商品內容一起建立
+        productCommercePanel.classList.remove('is-spec-single', 'is-spec-multi');
         productCommercePanel.innerHTML = '<div class="new-commerce"><p class="new-commerce__title">銷售資訊</p>'
           + '<label class="new-commerce__field"><span>售價（NT$）</span><input id="newProductPrice" class="amount-input" type="number" inputmode="numeric" min="0" step="1" placeholder="價格洽詢"></label>'
           + '<label class="new-commerce__field"><span>庫存</span><input id="newProductStock" class="amount-input" type="number" inputmode="numeric" min="0" step="1" placeholder="不限量"></label>'
