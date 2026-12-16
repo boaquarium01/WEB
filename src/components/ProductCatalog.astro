@@ -2,7 +2,7 @@
 import SiteLayout from '../layouts/SiteLayout.astro';
 import ProductGridStagger from './ProductGridStagger.astro';
 import { pageTitle } from '../config/site';
-import { formatTwd } from '../lib/services/catalog';
+import { formatPrice } from '../lib/services/catalog';
 import { catalogPageNumbers, catalogPageSize, filterCatalog, type CatalogData } from '../lib/catalog-page';
 
 /** 資料與轉址由 pages/products/[slug].astro 處理（元件裡不能轉址，會變成空白頁） */
@@ -41,7 +41,7 @@ const cardItems = products.map((product) => ({
 	categoryLabel: product.categoryLabel ?? undefined,
 	imageUrl: product.imageUrl,
 	tag: product.hasPriceTiers && product.priceMin ? '多件優惠' : undefined,
-	priceLabel: product.priceMin && product.priceMax ? (product.priceMin === product.priceMax ? formatTwd(product.priceMin) : `${formatTwd(product.priceMin)}–${new Intl.NumberFormat('zh-TW').format(product.priceMax)}`) : '價格洽詢',
+	priceLabel: product.priceMin && product.priceMax ? (product.priceMin === product.priceMax ? formatPrice(product.priceMin) : `${formatPrice(product.priceMin)}–${new Intl.NumberFormat('zh-TW').format(product.priceMax)}`) : '價格洽詢',
 }));
 const allCategoryParams = new URLSearchParams();
 if (query) allCategoryParams.set('q', query);

@@ -415,6 +415,11 @@ export async function listCatalogCategories(): Promise<
 	}
 }
 
+/** 商品單價（商品卡、商品頁）：只用 $ 開頭，不顯示「NT」；小計與總額才用 formatTwd */
+export function formatPrice(amount: number): string {
+	return `$${amount.toLocaleString('zh-TW')}`;
+}
+
 /** Format TWD price for display (server decides amount). */
 export function formatTwd(amount: number): string {
 	return `NT$ ${amount.toLocaleString('zh-TW')}`;

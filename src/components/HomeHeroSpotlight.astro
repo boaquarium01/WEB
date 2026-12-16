@@ -3,9 +3,6 @@ import { sanitySrcset } from '../lib/sanity/image';
 export type HeroSpotlightItem = {
   slug: string;
   name: string;
-  excerpt: string;
-  /** 後台仍可有分類資料，畫面不顯示 */
-  categoryLabel?: string;
   imageUrl?: string | null;
   /** 售價（資料庫）；查不到時不顯示 */
   priceLabel?: string | null;
@@ -13,618 +10,486 @@ export type HeroSpotlightItem = {
 
 type Props = {
   items: HeroSpotlightItem[];
+  /** 熱銷推薦：與主打同款卡片，慢速自動滾動、左右無限接續 */
+  featured?: HeroSpotlightItem[];
 };
 
-const { items } = Astro.props as Props;
-const n = items.length;
+/** 後台最多 3 筆主打，最近開啟者優先，第一筆為大圖 */
+const { items: spotlight, featured = [] } = Astro.props as Props;
+const items = spotlight.slice(0, 3);
+const groups = [
+  { id: 'hero-spotlight-heading', kind: 'lead', list: items },
+  { id: 'products-heading', kind: 'rail', list: featured },
+].filter((group) => group.list.length > 0);
 ---
 
-<!-- 外層為 index 內與 #services、#about 相同的 section；標題與服務區同一模式 -->
+<!-- 主打與熱銷共用同一款卡片；熱銷標題只留給螢幕閱讀器與搜尋引擎 -->
 <div class="spotlight">
-  <h2 id="hero-spotlight-heading" class="sr-only">主打商品</h2>
-
-  <div class="spotlight__content reveal-stagger">
-  {
-    n === 1 ? (
-      <div class="spotlight__solo">
-        {items.map((p) => (
-          <a href={`/product/${p.slug}`} class="spotlight__hit spotlight__hit--solo">
-            <figure class="spotlight__figure spotlight__figure--solo">
-              {p.imageUrl ? (
-                <img
-                  src={p.imageUrl}
-                  srcset={sanitySrcset(p.imageUrl)}
-                  sizes="(min-width: 768px) 40vw, 45vw"
-                  alt=""
-                  width={960}
-                  height={640}
-                  loading="eager"
-                  decoding="async"
-                  class="spotlight__img"
-                />
-              ) : (
-                <div class="spotlight__placeholder" aria-hidden="true">
-                  <i class="fa-solid fa-fish-fins" />
-                </div>
-              )}
-            </figure>
-            <div class="spotlight__copy spotlight__copy--solo">
-              <h3 class="spotlight__name">{p.name}</h3>
-              <p class="spotlight__excerpt">{p.excerpt}</p>
-              <span class="spotlight__linkline">
-                查看商品促銷價
-                <span class="spotlight__linkline-mark" aria-hidden="true" />
-              </span>
-            </div>
-          </a>
-        ))}
-      </div>
-    ) : n === 2 ? (
-      <div class="spotlight__duo">
-        {items.map((p, i) => (
-          <a href={`/product/${p.slug}`} class="spotlight__hit spotlight__hit--half">
-            <figure class="spotlight__figure spotlight__figure--half">
-              {p.imageUrl ? (
-                <img
-                  src={p.imageUrl}
-                  srcset={sanitySrcset(p.imageUrl)}
-                  sizes="(min-width: 768px) 25vw, 50vw"
-                  alt=""
-                  width={720}
-                  height={480}
-                  loading={i === 0 ? 'eager' : 'lazy'}
-                  decoding="async"
-                  class="spotlight__img"
-                />
-              ) : (
-                <div class="spotlight__placeholder" aria-hidden="true">
-                  <i class="fa-solid fa-fish-fins" />
-                </div>
-              )}
-            </figure>
-            <div class="spotlight__copy">
-              <h3 class="spotlight__name">{p.name}</h3>
-              <p class="spotlight__excerpt">{p.excerpt}</p>
-              <span class="spotlight__linkline">
-                查看商品促銷價
-                <span class="spotlight__linkline-mark" aria-hidden="true" />
-              </span>
-            </div>
-          </a>
-        ))}
-      </div>
-    ) : (
-      <div class="spotlight__trio">
-        <a href={`/product/${items[0].slug}`} class="spotlight__hit spotlight__hit--lead">
-          <figure class="spotlight__figure spotlight__figure--lead">
-            {items[0].imageUrl ? (
-              <img
-                src={items[0].imageUrl}
-                srcset={sanitySrcset(items[0].imageUrl)}
-                sizes="(min-width: 768px) 40vw, 45vw"
-                alt=""
-                width={960}
-                height={640}
-                loading="eager"
-                decoding="async"
-                class="spotlight__img"
-              />
-            ) : (
-              <div class="spotlight__placeholder" aria-hidden="true">
-                <i class="fa-solid fa-fish-fins" />
-              </div>
-            )}
-          </figure>
-          <div class="spotlight__copy spotlight__copy--lead">
-            <h3 class="spotlight__name spotlight__name--lead">{items[0].name}</h3>
-            <p class="spotlight__excerpt">{items[0].excerpt}</p>
-            <span class="spotlight__linkline">
-              查看商品促銷價
-              <span class="spotlight__linkline-mark" aria-hidden="true" />
-            </span>
+  {groups.map((group) => {
+    const isRail = group.kind === 'rail';
+    return (
+      <div class:list={[!isRail && 'spotlight__promo']}>
+        {isRail ? <h2 id={group.id} class="sr-only">熱銷推薦</h2> : (
+          <div class="spotlight__banner">
+            <h2 id={group.id} class="spotlight__slogan"><i class="fa-solid fa-fire" aria-hidden="true"></i><span>強檔推薦</span></h2>
+            <p class="spotlight__shout"><span>手刀帶回家</span></p>
           </div>
-        </a>
-        <div class="spotlight__rail" role="list">
-          {items.slice(1, 3).map((p) => (
-            <a href={`/product/${p.slug}`} class="spotlight__hit spotlight__hit--rail" role="listitem">
-              <figure class="spotlight__figure spotlight__figure--rail">
-                {p.imageUrl ? (
-                  <img
-                    src={p.imageUrl}
-                    srcset={sanitySrcset(p.imageUrl, [160, 240, 320])}
-                    sizes="120px"
-                    alt=""
-                    width={320}
-                    height={240}
-                    loading="lazy"
-                    decoding="async"
-                    class="spotlight__img"
-                  />
-                ) : (
-                  <div class="spotlight__placeholder spotlight__placeholder--sm" aria-hidden="true">
-                    <i class="fa-solid fa-fish-fins" />
-                  </div>
-                )}
-              </figure>
-              <div class="spotlight__copy spotlight__copy--rail">
-                <h3 class="spotlight__name">{p.name}</h3>
-                <p class="spotlight__excerpt spotlight__excerpt--rail">{p.excerpt}</p>
-                <span class="spotlight__linkline spotlight__linkline--rail">
-                  查看商品促銷價
-                  <span class="spotlight__linkline-mark" aria-hidden="true" />
+        )}
+        <div
+          class:list={['reveal-stagger', isRail ? 'spotlight__rail' : ['spotlight__grid', `has-${group.list.length}`]]}
+          data-loop-rail={isRail ? '' : undefined}
+        >
+          {group.list.map((p, i) => {
+            const isLead = !isRail && i === 0;
+            return (
+              <a href={`/product/${p.slug}`} class:list={['spotlight__hit', isLead && 'spotlight__hit--lead']} style={`--i: ${i}`}>
+                <span class="spotlight__figure">
+                  {p.imageUrl ? (
+                    <img
+                      src={p.imageUrl}
+                      srcset={sanitySrcset(p.imageUrl, [240, 320, 480, 720, 960])}
+                      sizes={isRail ? '(min-width: 768px) 200px, 39vw' : isLead ? '(min-width: 768px) 380px, 65vw' : '(min-width: 768px) 380px, 33vw'}
+                      alt=""
+                      width={600}
+                      height={600}
+                      loading={isLead ? 'eager' : 'lazy'}
+                      decoding="async"
+                      class="spotlight__img"
+                    />
+                  ) : (
+                    <span class="spotlight__placeholder" aria-hidden="true"><i class="fa-solid fa-fish-fins"></i></span>
+                  )}
+                  {p.priceLabel && <span class="spotlight__price">{p.priceLabel}</span>}
                 </span>
-              </div>
-            </a>
-          ))}
+                <span class="spotlight__body"><h3 class="spotlight__name">{p.name}</h3></span>
+              </a>
+            );
+          })}
         </div>
       </div>
-    )
-  }
-  </div>
+    );
+  })}
 </div>
 
+<script>
+  import { initLoopRails } from '../scripts/loopRail';
+  initLoopRails();
+  document.addEventListener('astro:page-load', initLoopRails);
+</script>
+
 <style>
-  /**
-   * 與全站 wrap（1200px）、熱銷 4:3 卡片尺度對齊：圖區用固定高度區間 + cover，
-   * 避免桌面主圖等高於一列商品卡太多、手機也不會直向佔滿螢幕。
-   */
   .spotlight {
-    --spotlight-figure-h-xs: clamp(8.5rem, 30vw, 11rem);
-    --spotlight-figure-h-sm: clamp(9rem, 18vw, 12.25rem);
-    --spotlight-figure-h-md: clamp(9.25rem, 16vw, 13rem);
-    /* 一主兩副：主圖高度上限略低，避免區塊過大（仍左大右小） */
-    --spotlight-lead-h: clamp(7.75rem, 20vw, 10.5rem);
-    --spotlight-lead-h-lg: clamp(8.5rem, 17vw, 11.25rem);
-    /* 區塊上距由 .home-below-hero .home-section:first-child 負責 */
-    padding-top: 0;
-    padding-bottom: clamp(0.65rem, 2vw, 1.15rem);
-    margin-top: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
   }
 
-  /* 與 .services-grid 同寬；標題與商品網格之間略留氣 */
-  .spotlight__content {
-    width: 100%;
-    max-width: 100%;
-    margin-inline: 0;
-    margin-top: clamp(0.2rem, 1.2vw, 0.45rem);
-    box-sizing: border-box;
+  /* —— 主打：左右滿版底色，內容與其他區塊對齊 —— */
+  .spotlight__promo {
+    margin-inline: calc(50% - 50vw);
+    padding: 14px calc(50vw - 50%) 16px;
+    background: linear-gradient(180deg, #ffe7a8 0%, #fff0cd 55%, #ffe2b8 100%);
   }
 
-  .spotlight__hit {
+  .spotlight__banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 12px;
+  }
+
+  .spotlight__slogan {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    font-size: 1.75rem;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: 0.06em;
+    white-space: nowrap;
+  }
+
+  .spotlight__slogan i {
+    color: #f06a00;
+    font-size: 0.85em;
+  }
+
+  /* 深紅實心字，一道亮光慢慢掃過 */
+  .spotlight__slogan span {
+    background: linear-gradient(105deg, #a80f18 0%, #a80f18 42%, #f0592a 50%, #a80f18 58%, #a80f18 100%) 100% 0 / 300% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  /* 斜切紅底標語 */
+  .spotlight__shout {
+    flex: none;
+    margin: 0 4px 0 0;
+    padding: 6px 14px;
+    border-radius: 6px;
+    background: linear-gradient(100deg, #b5121b, #e03a14);
+    box-shadow: 4px 4px 0 #ffb52e;
+    color: #fff;
+    font-size: 1rem;
+    font-weight: 900;
+    line-height: 1.35;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+    transform: skewX(-10deg);
+  }
+
+  .spotlight__shout span {
     display: block;
+    transform: skewX(10deg);
+  }
+
+  .spotlight__grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .spotlight__grid.has-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* 手機 3 件：左邊一張大圖，右邊上下兩張 */
+  .spotlight__grid.has-3 {
+    grid-template-columns: minmax(0, 2.15fr) minmax(0, 1fr);
+  }
+
+  .has-3 .spotlight__hit--lead {
+    grid-row: span 2;
+  }
+
+  /* —— 熱銷：滿版橫列，自動滾動由 loopRail.ts 控制 —— */
+  .spotlight__rail {
+    display: flex;
+    gap: 10px;
+    margin-inline: calc(50% - 50vw);
+    padding: 4px 16px 8px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-behavior: auto;
+    scrollbar-width: none;
+  }
+
+  .spotlight__rail::-webkit-scrollbar {
+    display: none;
+  }
+
+  .spotlight__rail .spotlight__hit {
+    flex: 0 0 clamp(128px, 38vw, 180px);
+    user-select: none;
+    -webkit-user-drag: none;
+  }
+
+  /* —— 共用卡片：只由卡片裁切一次，避免小數像素露出細縫 —— */
+  .spotlight__hit {
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
+    border-radius: 12px;
+    background: #fff;
+    color: var(--aq-ink);
     text-decoration: none;
-    color: inherit;
-    border-radius: 0;
-    background: transparent;
-    border: none;
-    box-shadow: none;
-    transition: color 0.2s ease;
+    box-shadow: 0 2px 8px rgba(26, 34, 33, 0.08);
   }
 
   .spotlight__hit:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--aq-primary) 65%, transparent);
-    outline-offset: 4px;
+    outline: 2px solid var(--aq-primary);
+    outline-offset: 2px;
   }
 
-  /* 展陳感：細框線＋極淡陰影，避免電商「浮卡」；漸層僅微調光感 */
   .spotlight__figure {
     position: relative;
-    margin: 0;
-    overflow: hidden;
-    border-radius: var(--aq-radius);
-    background: linear-gradient(
-      165deg,
-      color-mix(in srgb, var(--aq-mist) 92%, var(--aq-sand-2)),
-      color-mix(in srgb, var(--aq-sand-2) 88%, var(--aq-muted))
-    );
-    box-shadow:
-      inset 0 0 0 1px color-mix(in srgb, var(--aq-ink) 5%, transparent),
-      0 1px 3px rgba(26, 34, 33, 0.05),
-      0 6px 20px rgba(26, 34, 33, 0.04);
-    transition: box-shadow 0.35s ease;
+    display: block;
+    flex: none;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    background: var(--aq-mist);
   }
 
-  .spotlight__hit:hover .spotlight__figure {
-    box-shadow:
-      inset 0 0 0 1px color-mix(in srgb, var(--aq-primary) 14%, transparent),
-      0 2px 6px rgba(26, 34, 33, 0.06),
-      0 10px 28px rgba(26, 34, 33, 0.05);
-  }
-
-  .spotlight__figure::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: 2;
-    pointer-events: none;
-    background: linear-gradient(
-      118deg,
-      rgba(255, 255, 255, 0.12) 0%,
-      transparent 40%
-    );
-    opacity: 0.55;
-  }
-
-  .spotlight__figure::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: 3;
-    pointer-events: none;
-    background: linear-gradient(
-      to top,
-      color-mix(in srgb, var(--aq-ink) 14%, transparent) 0%,
-      transparent 42%
-    );
-    opacity: 0.35;
-    transition: opacity 0.4s ease;
-  }
-
-  .spotlight__hit:hover .spotlight__figure::after {
-    opacity: 0.45;
-  }
-
-  .spotlight__figure--rail::after {
-    opacity: 0.28;
+  .has-3 .spotlight__figure {
+    flex: 1 0 auto;
   }
 
   .spotlight__img {
     position: absolute;
-    inset: 0;
-    z-index: 0;
+    inset: -1px;
     display: block;
-    width: 100%;
-    height: 100%;
+    width: calc(100% + 2px);
+    max-width: none;
+    height: calc(100% + 2px);
     object-fit: cover;
-    object-position: center;
-    transform: scale(1.001);
-    transition:
-      transform 0.7s cubic-bezier(0.22, 1, 0.36, 1),
-      filter 0.45s ease;
-    filter: saturate(1.01) contrast(1.01);
-  }
-
-  .spotlight__hit:hover .spotlight__img {
-    transform: scale(1.018);
-    filter: saturate(1.03) contrast(1.02);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .spotlight__img {
-      transition: none;
-    }
-    .spotlight__hit:hover .spotlight__img {
-      transform: none;
-      filter: saturate(1.01) contrast(1.01);
-    }
   }
 
   .spotlight__placeholder {
-    position: absolute;
-    inset: 0;
-    z-index: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    display: grid;
+    place-items: center;
     width: 100%;
     height: 100%;
-    background: linear-gradient(
-      145deg,
-      var(--aq-mist) 0%,
-      color-mix(in srgb, var(--aq-primary-soft) 95%, var(--aq-sand-2)) 38%,
-      color-mix(in srgb, var(--aq-sand-2) 85%, var(--aq-muted)) 100%
-    );
-    color: color-mix(in srgb, var(--aq-primary) 36%, transparent);
-    font-size: clamp(1.35rem, 4vw, 1.85rem);
+    color: color-mix(in srgb, var(--aq-primary) 40%, transparent);
+    font-size: 1.75rem;
   }
 
-  .spotlight__placeholder--sm {
-    font-size: 1.1rem;
+  /* 價格標在圖片左下角 */
+  .spotlight__price {
+    position: absolute;
+    z-index: 2;
+    left: 0;
+    bottom: 1px;
+    max-width: 100%;
+    padding: 4px 8px 2px;
+    box-sizing: border-box;
+    border-top-right-radius: 10px;
+    background: #fff;
+    color: #b93815;
+    font-size: 0.8125rem;
+    font-weight: 800;
+    line-height: 1.35;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .spotlight__promo .spotlight__price {
+    padding-bottom: 4px;
+    background: linear-gradient(100deg, #b5121b, #d9480f);
+    color: #fff;
+  }
+
+  .spotlight__promo .spotlight__hit--lead .spotlight__price {
+    padding: 6px 12px 5px 10px;
+    font-size: 1.375rem;
+  }
+
+  .spotlight__rail .spotlight__price {
+    font-size: 0.9375rem;
+  }
+
+  /* 文字區往上蓋住圖片底邊 */
+  .spotlight__body {
+    position: relative;
+    z-index: 3;
+    display: block;
+    flex: none;
+    margin-top: -2px;
+    padding-top: 1px;
+    background: #fff;
   }
 
   .spotlight__name {
-    margin: 0 0 0.5rem;
-    font-size: 1.0625rem;
-    font-weight: 600;
-    letter-spacing: 0.03em;
-    line-height: 1.4;
-    color: var(--aq-ink);
-    transition: color 0.2s ease;
-  }
-
-  .spotlight__hit:hover .spotlight__name {
-    color: color-mix(in srgb, var(--aq-primary-dark) 88%, var(--aq-ink));
-  }
-
-  .spotlight__name--lead {
-    font-size: clamp(1.05rem, 2.2vw, 1.25rem);
-    letter-spacing: 0.03em;
-  }
-
-  .spotlight__excerpt {
-    margin: 0;
-    font-size: 0.875rem;
-    line-height: 1.72;
-    color: var(--aq-muted);
     display: -webkit-box;
-    -webkit-line-clamp: 3;
+    margin: 6px 8px 8px;
+    overflow: hidden;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.4;
     -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+    overflow-wrap: anywhere;
+  }
+
+  .spotlight__hit--lead .spotlight__name {
+    margin: 8px 10px 10px;
+    font-size: 0.9375rem;
+    -webkit-line-clamp: 2;
+  }
+
+  .spotlight__rail .spotlight__name {
+    min-height: 2.8em;
+    font-size: 0.8125rem;
+    -webkit-line-clamp: 2;
+  }
+
+  .has-2 .spotlight__name {
+    font-size: 0.875rem;
+    -webkit-line-clamp: 2;
+  }
+
+  /* 只有 1 件：左圖右文，避免一張圖佔滿整個畫面 */
+  .has-1 .spotlight__hit {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .has-1 .spotlight__figure {
+    width: 50%;
+    max-width: 320px;
     overflow: hidden;
   }
 
-  .spotlight__excerpt--rail {
-    -webkit-line-clamp: 2;
-    font-size: 0.8125rem;
-    line-height: 1.55;
+  .has-1 .spotlight__body {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
   }
 
-  /* 編輯式文字連結，非按鈕／非「立即購買」語氣 */
-  .spotlight__linkline {
-    position: relative;
-    display: inline-block;
-    margin-top: 0.85rem;
-    padding-bottom: 0.15rem;
-    font-size: 0.8125rem;
-    font-weight: 500;
-    letter-spacing: 0.12em;
-    color: color-mix(in srgb, var(--aq-primary) 82%, var(--aq-muted));
-    transition: color 0.25s ease;
+  .has-1 .spotlight__name {
+    margin: 12px 16px;
+    font-size: 1.0625rem;
+    -webkit-line-clamp: 3;
   }
 
-  .spotlight__linkline-mark {
-    display: block;
-    height: 1px;
-    margin-top: 0.35rem;
-    transform-origin: left;
-    transform: scaleX(0.35);
-    background: linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--aq-primary) 55%, transparent),
-      transparent
-    );
-    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
-  }
+  @media (max-width: 359.98px) {
+    .spotlight__slogan {
+      font-size: 1.625rem;
+    }
 
-  .spotlight__hit:hover .spotlight__linkline {
-    color: var(--aq-primary-dark);
-  }
-
-  .spotlight__hit:hover .spotlight__linkline-mark {
-    transform: scaleX(1);
-    background: linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--aq-primary) 70%, transparent),
-      transparent
-    );
-  }
-
-  .spotlight__linkline--rail {
-    margin-top: 0.45rem;
-    font-size: 0.75rem;
-  }
-
-  /* —— 1 件：圖 + 文（寬度隨 wrap，圖高與熱銷單卡接近） —— */
-  .spotlight__solo {
-    width: 100%;
-    max-width: 100%;
-    margin-inline: auto;
-  }
-
-  .spotlight__hit--solo {
-    display: grid;
-    gap: clamp(1.15rem, 3vw, 1.85rem);
-    align-items: center;
+    .spotlight__shout {
+      padding-inline: 10px;
+      font-size: 0.875rem;
+    }
   }
 
   @media (min-width: 768px) {
-    .spotlight__hit--solo {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    .spotlight {
+      gap: 20px;
     }
-  }
 
-  .spotlight__figure--solo {
-    width: 100%;
-    height: var(--spotlight-figure-h-xs);
-  }
-
-  @media (min-width: 768px) {
-    .spotlight__figure--solo {
-      height: var(--spotlight-figure-h-md);
+    .spotlight__promo {
+      padding-block: 20px 28px;
     }
-  }
 
-  .spotlight__copy--solo {
-    padding-block: 0.25rem;
-  }
-
-  /* —— 2 件：與 .services-grid 相同斷點（640+ 兩欄）與 gap —— */
-  .spotlight__duo {
-    display: grid;
-    gap: clamp(1.1rem, 2.8vw, 1.45rem);
-    grid-template-columns: 1fr;
-  }
-
-  @media (min-width: 640px) {
-    .spotlight__duo {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+    .spotlight__banner {
+      padding-bottom: 16px;
     }
-  }
 
-  .spotlight__hit--half {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-  }
-
-  .spotlight__figure--half {
-    width: 100%;
-    height: var(--spotlight-figure-h-xs);
-    margin-bottom: 0.85rem;
-    flex-shrink: 0;
-  }
-
-  @media (min-width: 640px) {
-    .spotlight__figure--half {
-      height: var(--spotlight-figure-h-sm);
+    .spotlight__slogan {
+      font-size: 2.25rem;
     }
-  }
 
-  /* —— 3 件：一主兩副（左大右小）；gap 與 .services-grid 一致 */
-  .spotlight__trio {
-    display: grid;
-    gap: clamp(1.1rem, 2.8vw, 1.5rem);
-    grid-template-columns: minmax(0, 1fr);
-    align-items: start;
-    width: 100%;
-    max-width: 100%;
-    box-sizing: border-box;
-  }
-
-  @media (min-width: 900px) {
-    .spotlight__trio {
-      grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
-      gap: clamp(1.15rem, 2.8vw, 1.5rem);
-      align-items: stretch;
+    .spotlight__shout {
+      padding: 8px 22px;
+      font-size: 1.375rem;
     }
-  }
 
-  .spotlight__hit--lead {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-
-  .spotlight__figure--lead {
-    width: 100%;
-    height: var(--spotlight-lead-h);
-    margin-bottom: 0.85rem;
-    flex-shrink: 0;
-  }
-
-  @media (min-width: 900px) {
-    .spotlight__figure--lead {
-      height: var(--spotlight-lead-h-lg);
-      margin-bottom: 0.85rem;
+    .spotlight__grid,
+    .spotlight__grid.has-3 {
+      gap: 16px;
     }
-  }
 
-  .spotlight__copy--lead {
-    padding-top: 0;
-  }
-
-  .spotlight__rail {
-    display: flex;
-    flex-direction: column;
-    gap: 0;
-    min-width: 0;
-    min-height: 0;
-    /* 手機上以留白＋極淡線分隔主欄與副列，避免硬線 */
-    border-top: 1px solid color-mix(in srgb, var(--aq-line) 42%, transparent);
-    padding-top: clamp(0.65rem, 2vw, 0.85rem);
-    margin-top: clamp(0.15rem, 0.8vw, 0.35rem);
-  }
-
-  @media (min-width: 900px) {
-    .spotlight__rail {
-      border-top: none;
-      padding-top: 0;
-      height: 100%;
-      justify-content: flex-start;
-      gap: 0.125rem;
+    .spotlight__grid.has-3 {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
     }
-  }
 
-  .spotlight__hit--rail {
-    display: grid;
-    grid-template-columns: minmax(3.75rem, 4.5rem) minmax(0, 1fr);
-    gap: 0.65rem 0.8rem;
-    align-items: center;
-    padding-block: 0.75rem;
-    border-bottom: 1px solid color-mix(in srgb, var(--aq-line) 38%, transparent);
-    border-left: 2px solid transparent;
-    transition:
-      border-left-color 0.22s ease,
-      background 0.22s ease;
-  }
-
-  .spotlight__hit--rail:last-child {
-    border-bottom: none;
-    padding-bottom: 0;
-  }
-
-  @media (min-width: 900px) {
-    .spotlight__hit--rail:first-child {
-      padding-top: 0;
+    .has-3 .spotlight__hit--lead {
+      grid-row: auto;
     }
-  }
 
-  .spotlight__hit--rail:hover {
-    background: color-mix(in srgb, var(--aq-sand-2) 48%, transparent);
-    border-left-color: color-mix(in srgb, var(--aq-primary) 26%, transparent);
-  }
-
-  .spotlight__figure--rail {
-    width: 100%;
-    height: 3.75rem;
-    max-width: 4.25rem;
-    flex-shrink: 0;
-  }
-
-  @media (min-width: 480px) {
-    .spotlight__figure--rail {
-      height: 4rem;
-      max-width: 4.5rem;
+    .spotlight__promo .spotlight__price,
+    .spotlight__promo .spotlight__hit--lead .spotlight__price {
+      padding: 5px 14px 4px 12px;
+      font-size: 1.375rem;
     }
-  }
 
-  .spotlight__copy--rail {
-    padding: 0;
-    min-width: 0;
-  }
-
-  .spotlight__hit--rail .spotlight__name {
-    font-size: 0.875rem;
-    margin-bottom: 0.25rem;
-  }
-
-  @media (max-width: 399.98px) {
-    .spotlight__hit--rail {
-      grid-template-columns: 3.5rem minmax(0, 1fr);
-      gap: 0.5rem;
-    }
-  }
-
-  /* 手機精簡：主打改為「左圖右文」橫列，簡介限 2 行，避免單件主打佔滿一屏 */
-  @media (max-width: 767.98px) {
-    .spotlight__hit--solo,
-    .spotlight__hit--half,
-    .spotlight__hit--lead {
-      display: grid;
-      grid-template-columns: 7.25rem minmax(0, 1fr);
-      gap: 0.85rem;
-      align-items: center;
-    }
-    .spotlight__figure--solo,
-    .spotlight__figure--half,
-    .spotlight__figure--lead {
-      height: 7.25rem;
-      margin-bottom: 0;
-    }
-    .spotlight__duo { gap: 0.85rem; }
-    .spotlight__hit--solo .spotlight__name,
-    .spotlight__hit--half .spotlight__name,
-    .spotlight__hit--lead .spotlight__name { font-size: 1rem; margin-bottom: 0.2rem; }
-    .spotlight__hit--solo .spotlight__excerpt,
-    .spotlight__hit--half .spotlight__excerpt,
-    .spotlight__hit--lead .spotlight__excerpt {
-      display: -webkit-box;
+    .spotlight__grid:not(.has-1) .spotlight__name {
+      min-height: 2.8em;
+      margin: 10px 12px 12px;
+      font-size: 0.9375rem;
       -webkit-line-clamp: 2;
-      -webkit-box-orient: vertical;
-      overflow: hidden;
-      font-size: 0.82rem;
-      line-height: 1.55;
-      margin-bottom: 0.35rem;
     }
-    .spotlight__copy--solo { padding-block: 0; }
+
+    .spotlight__rail {
+      gap: 12px;
+    }
+
+    .spotlight__rail .spotlight__hit {
+      flex-basis: 190px;
+    }
+  }
+
+  /* 動畫：只動 transform／translate／scale／opacity 與標題底色；系統設定「減少動態」時全部關閉 */
+  @media (prefers-reduced-motion: no-preference) {
+    .spotlight__hit {
+      transition: scale 0.18s ease-out, translate 0.25s ease-out, box-shadow 0.25s ease-out;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .spotlight__img {
+      transition: scale 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .spotlight__slogan span {
+      animation: spotlight-gleam 4.5s ease-in-out 1s infinite;
+    }
+
+    .spotlight__shout {
+      animation: spotlight-chop 4.5s ease-in-out 2s infinite;
+    }
+
+    /* 捲到時卡片依序浮起，價格標籤隨後從圖片底部滑出 */
+    .reveal-stagger:not(.is-revealed) .spotlight__hit {
+      opacity: 0;
+    }
+
+    .is-revealed .spotlight__hit {
+      animation: spotlight-rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--i) * 70ms) backwards;
+    }
+
+    .is-revealed .spotlight__price {
+      animation: spotlight-price 0.45s cubic-bezier(0.34, 1.4, 0.64, 1) calc(var(--i) * 70ms + 320ms) backwards;
+    }
+
+    .spotlight__hit:active {
+      scale: 0.97;
+    }
+  }
+
+  @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    .spotlight__hit:hover {
+      translate: 0 -4px;
+      box-shadow: 0 10px 24px rgba(26, 34, 33, 0.13);
+    }
+
+    .spotlight__hit:hover .spotlight__img {
+      scale: 1.06;
+    }
+  }
+
+  @keyframes spotlight-rise {
+    from {
+      opacity: 0;
+      transform: translateY(24px) scale(0.96);
+    }
+  }
+
+  @keyframes spotlight-price {
+    from {
+      transform: translateY(110%);
+    }
+  }
+
+  @keyframes spotlight-gleam {
+    40%,
+    100% {
+      background-position: 0 0;
+    }
+  }
+
+  /* 每隔幾秒像手刀一樣揮兩下 */
+  @keyframes spotlight-chop {
+    0%,
+    16%,
+    100% {
+      rotate: 0deg;
+      translate: 0 0;
+    }
+
+    4%,
+    12% {
+      rotate: -4deg;
+      translate: -5px 0;
+    }
+
+    8% {
+      rotate: 1deg;
+      translate: 2px 0;
+    }
   }
 </style>

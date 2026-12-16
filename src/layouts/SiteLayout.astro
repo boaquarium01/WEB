@@ -41,7 +41,7 @@ const accountLink = user ? { href: '/account', label: '會員中心' } : { href:
 	>
 		{productBack ? (
 			<div class="header-inner product-header-inner">
-				<a class="product-back" href={productBack.href} aria-label={`返回${productBack.href === '/' ? '首頁' : productBack.label}`} title={productBack.href === '/' ? '返回首頁' : productBack.href === '/cart' ? '返回購物車' : '返回上一頁'} onclick={productBack.href === '/' || productBack.href === '/cart' ? undefined : "if (history.length > 1 && document.referrer && new URL(document.referrer).origin === location.origin) { event.preventDefault(); history.back(); }"}>
+				<a class="product-back" href={productBack.href} aria-label={`返回${productBack.href === '/' ? '首頁' : productBack.label}`} title={productBack.href === '/' ? '返回首頁' : productBack.href === '/cart' ? '返回購物車' : '返回上一頁'} onclick={productBack.href === '/' || productBack.href === '/cart' ? undefined : "if (history.length > 1 && document.referrer && new window.URL(document.referrer).origin === location.origin) { event.preventDefault(); history.back(); }"}>
 					<i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
 				</a>
 				<a class="product-home" href="/" aria-label="回首頁" title="回首頁"><i class="fa-solid fa-house" aria-hidden="true"></i></a>

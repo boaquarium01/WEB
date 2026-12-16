@@ -377,7 +377,7 @@ const itemPrice = (amount: number) => `$${new Intl.NumberFormat('zh-TW').format(
 		const q = <T extends HTMLElement>(sel: string) => specSheet.querySelector<T>(sel)!;
 		const groupsBox = q('[data-spec-groups]');
 		const confirmBtn = q<HTMLButtonElement>('[data-spec-confirm]');
-		const twd = (n: number) => `NT$ ${new Intl.NumberFormat('zh-TW').format(n)}`;
+		const twd = (n: number) => `$${new Intl.NumberFormat('zh-TW').format(n)}`;
 		let product: SpecProduct | null = null;
 		let currentSkuId = '';
 		let picked: string[] = [];

@@ -1,11 +1,10 @@
 ---
 import Layout from '../layouts/Layout.astro';
-import ProductGridStagger from '../components/ProductGridStagger.astro';
 import HomeHeroSpotlight from '../components/HomeHeroSpotlight.astro';
 import { getAllCategories, getFeaturedProducts, getHeroSpotlightProducts } from '../data/products';
 import { SITE_TITLE, SITE_DESCRIPTION, SITE_KEYWORDS } from '../config/site';
 import { getCartItemCount } from '../lib/services/cart';
-import { formatTwd, listCatalogProducts } from '../lib/services/catalog';
+import { formatPrice, listCatalogProducts } from '../lib/services/catalog';
 import { getVisiblePromoTabs } from '../lib/promoTabs';
 import { getActiveHeroSlides, heroImageUrl } from '../lib/services/hero-slides';
 import { getHomeReviews, relativeReviewTime, reviewSegments } from '../lib/services/home-reviews';
@@ -58,37 +57,30 @@ const HOME_FEATURED_LIMIT = 8;
 const featuredProducts = (await getFeaturedProducts(HOME_FEATURED_LIMIT)).slice(0, HOME_FEATURED_LIMIT);
 
 /** 價格來自資料庫（與商品列表一致）；查不到時顯示「價格洽詢」 */
-const catalogPrices = new Map<string, string>();
+/** 圖片上的價格標籤要短：多規格只顯示最低價加「起」 */
+const shortPrices = new Map<string, string>();
+/** 去掉貼上品名時帶入的隱形字元（畫面會出現方框） */
+const cleanName = (name: string) => name.replace(/[\uFFFC\u200B-\u200D\uFEFF]/g, '').trim();
 if (featuredProducts.length > 0 || heroSpotlightProducts.length > 0) {
   try {
     for (const item of await listCatalogProducts()) {
       const min = item.priceMin ?? (item.sellingPrice > 0 ? item.sellingPrice : null);
       const max = item.priceMax ?? min;
-      const label = min === null ? '價格洽詢' : max !== null && max !== min ? `${formatTwd(min)}–${new Intl.NumberFormat('zh-TW').format(max)}` : formatTwd(min);
-      catalogPrices.set(item.slug, label);
+      shortPrices.set(item.slug, min === null ? '價格洽詢' : max !== null && max !== min ? `${formatPrice(min)} 起` : formatPrice(min));
     }
   } catch (err) {
     console.warn('[Home] featured prices unavailable', err);
   }
 }
 
-const heroSpotlightItems = heroSpotlightProducts.map((p) => ({
+const toHomeCard = (p: (typeof featuredProducts)[number]) => ({
   slug: p.slug,
-  name: p.name,
-  excerpt: p.excerpt,
-  categoryLabel: p.categoryLabel,
+  name: cleanName(p.name),
   imageUrl: p.image,
-  priceLabel: catalogPrices.get(p.slug) ?? null
-}));
-
-const featuredStaggerItems = featuredProducts.map((p) => ({
-  slug: p.slug,
-  name: p.name,
-  excerpt: p.excerpt,
-  categoryLabel: p.categoryLabel,
-  imageUrl: p.image,
-  priceLabel: catalogPrices.get(p.slug) ?? '價格洽詢'
-}));
+  priceLabel: shortPrices.get(p.slug) ?? null
+});
+const heroSpotlightItems = heroSpotlightProducts.map(toHomeCard);
+const featuredItems = featuredProducts.map(toHomeCard);
 /** 縮短 CDN 快取，避免首頁熱銷／主打與 Sanity 後台改動長時間不一致 */
 Astro.response.headers.set(
   'Cache-Control',
@@ -282,11 +274,25 @@ const MAP_EMBED_URL =
         </div>
       </section>
       )}
-      {heroSpotlightItems.length > 0 ? (
-        <section id="hero-spotlight" class="section home-section wrap" aria-labelledby="hero-spotlight-heading">
-          <HomeHeroSpotlight items={heroSpotlightItems} />
+      {(heroSpotlightItems.length > 0 || featuredItems.length > 0) && (
+        <section id="hero-spotlight" class="section home-section wrap" aria-label="精選商品">
+          <HomeHeroSpotlight items={heroSpotlightItems} featured={featuredItems} />
+          <div class="products-more">
+            <button type="button" class="products-more-btn" popovertarget="home-category-sheet">想找什麼分類？<i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>
+          </div>
+          {/* 浮層選單（瀏覽器內建 popover）：不佔版面，點外面或按 Esc 可關閉 */}
+          <div id="home-category-sheet" class="category-sheet" popover aria-labelledby="home-category-title">
+            <div class="category-sheet__head">
+              <h3 id="home-category-title">想找什麼分類？</h3>
+              <button type="button" class="category-sheet__close" popovertarget="home-category-sheet" popovertargetaction="hide" aria-label="關閉分類選單"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+            </div>
+            <nav class="category-sheet__list" aria-label="商品分類">
+              <a href="/products/1">全部商品</a>
+              {categories.map((c) => <a href={`/products/1?category=${encodeURIComponent(c.id)}`}>{c.label}</a>)}
+            </nav>
+          </div>
         </section>
-      ) : null}
+      )}
       <!-- 服務項目 -->
       <section id="services" class="section home-section wrap">
         <h2 class="home-section-title reveal-on-scroll">服務項目</h2>
@@ -400,18 +406,6 @@ const MAP_EMBED_URL =
           </div>
         </div>
       </section>
-
-      {featuredProducts.length > 0 && (
-        <section id="products" class="section home-section wrap" aria-labelledby="products-heading">
-          <div class="products-section-head reveal-on-scroll">
-            <h2 id="products-heading" class="home-section-title">熱銷推薦</h2>
-          </div>
-          <ProductGridStagger items={featuredStaggerItems} />
-          <div class="products-more">
-            <a class="products-more-btn" href="/products/1">看全部商品 <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
-          </div>
-        </section>
-      )}
 
       </div>
     </main>
@@ -723,7 +717,6 @@ const MAP_EMBED_URL =
   #hero-spotlight,
   #services,
   #about,
-  #products,
   #contact {
     scroll-margin-top: calc(14px + 58px + 14px + 1px - 24px);
   }
@@ -1788,10 +1781,9 @@ const MAP_EMBED_URL =
     #reviews .review-card { flex:0 0 72%; }
   }
   /* 首頁各區（服務／評價／關於／熱銷）：統一縮小上下空白與標題間距 */
-  main .section.home-section#services, main .section.home-section#reviews, main .section.home-section#about, main .section.home-section#products { padding-top: clamp(18px, 3vw, 32px); padding-bottom: clamp(18px, 3vw, 32px); }
+  main .section.home-section#services, main .section.home-section#reviews, main .section.home-section#about { padding-top: clamp(18px, 3vw, 32px); padding-bottom: clamp(18px, 3vw, 32px); }
   main .home-section :global(.home-section-title) { font-size: clamp(20px, 2.2vw, 24px); margin-top: 0 !important; margin-bottom: clamp(14px, 1.6vw, 20px) !important; }
   /* 標題到第一個看得到的內容距離一致：熱銷標題外框、關於我們透明面板的上方留白歸零 */
-  main #products .products-section-head { margin-bottom: 0 !important; }
   main #about .about-panel { padding-top: 0 !important; }
   #reviews .review-card--reveal { transition: opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay), transform 0.7s cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay); }
   @media (prefers-reduced-motion: no-preference) {
@@ -2011,10 +2003,16 @@ const MAP_EMBED_URL =
     padding-bottom: var(--home-section-gap);
   }
 
-  /* 主打緊接在促銷入口下方、沒有可見標題，留白收小，避免和上方卡片拉太開 */
+  /* 主打緊接在促銷入口下方、自帶滿版底色，留白收小，避免和上方卡片拉太開 */
   .home-below-hero #hero-spotlight.home-section {
-    padding-top: clamp(1.25rem, 3vw, 2rem);
-    padding-bottom: clamp(1.25rem, 3vw, 2rem);
+    border-top: 0;
+    padding-top: clamp(1rem, 2.6vw, 1.5rem);
+    padding-bottom: clamp(1rem, 2.6vw, 1.5rem);
+  }
+
+  /* 促銷入口本身已有下方留白，不重複加，卡片上下距離才會相同 */
+  .home-below-hero #home-promo-links + #hero-spotlight.home-section {
+    padding-top: 0;
   }
 
   .home-below-hero .home-section:not(:first-child) {
@@ -2080,41 +2078,9 @@ const MAP_EMBED_URL =
     }
   }
 
-  /* 主打區：與服務網格相同的 opacity 進場（:global：.reveal-stagger 在子元件內） */
-  :global(.reveal-stagger .spotlight__hit) {
-    transition: opacity 0.46s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
-  @media (prefers-reduced-motion: no-preference) {
-    :global(.reveal-stagger:not(.is-revealed) .spotlight__hit) {
-      opacity: 0;
-      animation: none;
-    }
-
-    :global(.reveal-stagger.is-revealed .spotlight__solo .spotlight__hit:nth-child(1)),
-    :global(.reveal-stagger.is-revealed .spotlight__duo .spotlight__hit:nth-child(1)),
-    :global(.reveal-stagger.is-revealed .spotlight__trio > .spotlight__hit--lead) {
-      transition-delay: 0ms;
-    }
-
-    :global(.reveal-stagger.is-revealed .spotlight__duo .spotlight__hit:nth-child(2)) {
-      transition-delay: 40ms;
-    }
-
-    :global(.reveal-stagger.is-revealed .spotlight__rail .spotlight__hit:nth-child(1)) {
-      transition-delay: 40ms;
-    }
-
-    :global(.reveal-stagger.is-revealed .spotlight__rail .spotlight__hit:nth-child(2)) {
-      transition-delay: 80ms;
-    }
-  }
-
   /* 手機：服務／熱銷左右留白加寬，避免貼邊（含瀏海機安全區） */
   @media (max-width: 639px) {
-    #services.wrap,
-    #products.home-section,
-    #hero-spotlight.wrap {
+    #services.wrap {
       padding-left: calc(24px + env(safe-area-inset-left, 0px));
       padding-right: calc(24px + env(safe-area-inset-right, 0px));
     }
@@ -2568,20 +2534,6 @@ const MAP_EMBED_URL =
     line-height: 1.6;
   }
 
-  .products-section-head {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-    gap: 0.25rem 0;
-    margin: 0 auto clamp(1.25rem, 3vw, 1.75rem);
-    max-width: 40rem;
-  }
-
-  .products-section-head .home-section-title {
-    margin-bottom: 0.35rem;
-  }
-
   .products-all-link {
     display: inline-flex;
     align-items: center;
@@ -2813,14 +2765,134 @@ const MAP_EMBED_URL =
 
   /* 熱銷推薦：底部「看全部商品」按鈕 */
   .products-more {
+    margin-top: clamp(0.5rem, 1.3vw, 0.75rem);
+    text-align: center;
+  }
+
+  .products-more-btn i {
+    font-size: 0.75em;
+  }
+
+  .category-sheet {
+    position: fixed;
+    inset: auto 0 0;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: none;
+    max-height: 75dvh;
+    margin: 0;
+    padding: 8px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 0;
+    border-radius: 18px 18px 0 0;
+    background: var(--aq-sand);
+    color: var(--aq-ink);
+    box-shadow: 0 -10px 40px rgba(26, 34, 33, 0.2);
+  }
+
+  .category-sheet::backdrop {
+    background: rgba(18, 30, 29, 0.45);
+  }
+
+  .category-sheet__head {
     display: flex;
-    justify-content: center;
-    margin-top: 1.25rem;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+  }
+
+  .category-sheet__head h3 {
+    margin: 0;
+    font-size: 1.0625rem;
+    font-weight: 700;
+  }
+
+  .category-sheet__close {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin-right: -10px;
+    border: 0;
+    background: none;
+    color: var(--aq-muted);
+    font-size: 1.125rem;
+    cursor: pointer;
+  }
+
+  .category-sheet__list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .category-sheet__list a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 0 13px;
+    box-sizing: border-box;
+    border: 1px solid color-mix(in srgb, var(--aq-primary) 22%, transparent);
+    border-radius: 999px;
+    background: #fff;
+    color: var(--aq-ink);
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .category-sheet__list a:first-child {
+    border-color: var(--aq-primary);
+    background: var(--aq-primary);
+    color: #fff;
+  }
+
+  .category-sheet a:focus-visible,
+  .category-sheet button:focus-visible,
+  .products-more-btn:focus-visible {
+    outline: 2px solid var(--aq-primary);
+    outline-offset: 2px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .category-sheet__list a:not(:first-child):hover {
+      border-color: var(--aq-primary);
+      background: var(--aq-primary-soft);
+    }
+  }
+
+  @media (min-width: 768px) {
+    .category-sheet {
+      inset: 0;
+      width: min(620px, calc(100vw - 48px));
+      height: fit-content;
+      margin: auto;
+      padding: 14px 24px 26px;
+      border-radius: 18px;
+      box-shadow: 0 24px 60px rgba(26, 34, 33, 0.28);
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .category-sheet:popover-open {
+      animation: category-sheet-in 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+  }
+
+  @keyframes category-sheet-in {
+    from {
+      opacity: 0;
+      transform: translateY(40px);
+    }
   }
 
   .products-more-btn {
     display: inline-flex;
     align-items: center;
+    cursor: pointer;
+    font-family: inherit;
     gap: 0.5rem;
     min-height: 44px;
     padding: 0 1.4rem;

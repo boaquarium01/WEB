@@ -22,6 +22,7 @@ export {
 	type AddressInput,
 } from './address';
 export {
+	formatPrice,
 	formatTwd,
 	getCatalogProductBySlug,
 	listCatalogCategories,

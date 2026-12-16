@@ -7,7 +7,7 @@ import { productSeoDescription, productSeoTitle } from '../../lib/product-seo';
 import { visibleSupplierName } from '../../lib/services/suppliers';
 import { portableTextToHtml } from '../../lib/portable-text';
 import {
-	formatTwd,
+	formatPrice,
 	getCatalogProductBySlug,
 } from '../../lib/services/catalog';
 
@@ -40,7 +40,7 @@ const defaultSkuId = defaultSku?.id ?? '';
 const displayPrices = product.skus.filter((sku) => sku.isActive && sku.sellingPrice > 0).map((sku) => sku.sellingPrice);
 const minimumPrice = displayPrices.length ? Math.min(...displayPrices) : 0;
 const maximumPrice = displayPrices.length ? Math.max(...displayPrices) : 0;
-const priceRange = minimumPrice > 0 ? (minimumPrice === maximumPrice ? formatTwd(minimumPrice) : `${formatTwd(minimumPrice)}–${new Intl.NumberFormat('zh-TW').format(maximumPrice)}`) : '價格洽詢';
+const priceRange = minimumPrice > 0 ? (minimumPrice === maximumPrice ? formatPrice(minimumPrice) : `${formatPrice(minimumPrice)}–${new Intl.NumberFormat('zh-TW').format(maximumPrice)}`) : '價格洽詢';
 // 後台設為禁售（規格全部停用）不是缺貨，不顯示「暫無庫存」
 const saleStopped = product.skus.length > 0 && product.skus.every((sku) => !sku.isActive);
 const defaultCanPurchase = Boolean(defaultSku?.isActive && defaultSku.sellingPrice > 0 && (defaultSku.available < 0 || defaultSku.available >= product.minimumPurchaseQuantity));
@@ -127,14 +127,14 @@ const images = [...new Set([
 			{inquiryOnly && hasNamedVariants && <div class="spec-summary spec-summary--static"><span class="spec-summary__rows">{product.specifications.map((specification) => <span class="spec-summary__row"><span class="spec-summary__label">{specification.name}</span><span class="spec-summary__values">{specification.options.map((option) => option.name).join('、')}</span></span>)}</span></div>}
 			{!saleStopped && !inquiryOnly && hasNamedVariants && <button type="button" class="spec-summary" data-open-spec aria-label="選擇規格"><span class="spec-summary__rows">{product.specifications.map((specification) => <span class="spec-summary__row"><span class="spec-summary__label">{specification.name}</span><span class="spec-summary__values">{specification.options.map((option) => option.name).join('、')}</span></span>)}</span><i class="fa-solid fa-chevron-right spec-summary__arrow" aria-hidden="true"></i></button>}
 			{!saleStopped && product.minimumPurchaseQuantity > 1 && <p class="minimum-purchase-hint">最低購買數量：{product.minimumPurchaseQuantity} 件</p>}
-			{!saleStopped && product.priceTiers.length > 0 && <p class="minimum-purchase-hint">多件優惠：{product.priceTiers.map((tier) => `${tier.minQuantity}${tier.maxQuantity ? `–${tier.maxQuantity}` : '+'} 件 NT$ ${tier.unitPrice}/件`).join('・')}</p>}
+			{!saleStopped && product.priceTiers.length > 0 && <p class="minimum-purchase-hint">多件優惠：{product.priceTiers.map((tier) => `${tier.minQuantity}${tier.maxQuantity ? `–${tier.maxQuantity}` : '+'} 件 ${formatPrice(tier.unitPrice)}/件`).join('・')}</p>}
 			{!product.inStock && !saleStopped && !inquiryOnly && <p class="stock out" role="status">暫無庫存</p>}
 
 			{
 				saleStopped ? null : defaultSkuId && product.skus.some((sku) => sku.sellingPrice > 0) ? (
 					<form method="post" action="/api/cart/add" data-minimum-purchase={product.minimumPurchaseQuantity} data-base-price={defaultSku?.sellingPrice ?? product.sellingPrice} data-price-tiers={JSON.stringify(product.priceTiers)} class:list={['add-form', { 'is-unavailable': !defaultCanPurchase }]}>
 						<input type="hidden" name="returnTo" value={`/product/${product.slug}`} />
-						<p class="selected-variant-price" data-selected-price aria-live="polite">{defaultSku && defaultSku.sellingPrice > 0 ? formatTwd(defaultSku.sellingPrice) : '價格洽詢'}</p>
+						<p class="selected-variant-price" data-selected-price aria-live="polite">{defaultSku && defaultSku.sellingPrice > 0 ? formatPrice(defaultSku.sellingPrice) : '價格洽詢'}</p>
 						{hasNamedVariants && <>
 							{product.specifications.map((specification) => <fieldset class="purchase-field spec-choice" data-spec-group={specification.id}>
 								<legend>{specification.name}</legend>
@@ -156,7 +156,7 @@ const images = [...new Set([
 							<select name="productSkuId" required disabled={!defaultCanPurchase} data-product-spec>
 								{product.skus.map((sku) => (
 								<option value={sku.id} selected={sku.id === defaultSkuId} disabled={!sku.isActive || (sku.available >= 0 && sku.available < product.minimumPurchaseQuantity) || sku.sellingPrice <= 0} data-available={sku.available} data-price={sku.sellingPrice} data-option-ids={JSON.stringify(sku.optionIds ?? [])} data-image={sku.imageUrl ?? ''}>
-										{sku.name}{sku.sellingPrice !== product.sellingPrice ? ` · ${formatTwd(sku.sellingPrice)}` : ''}{sku.isActive && sku.available === 0 ? '（暫無庫存）' : ''}
+										{sku.name}{sku.sellingPrice !== product.sellingPrice ? ` · ${formatPrice(sku.sellingPrice)}` : ''}{sku.isActive && sku.available === 0 ? '（暫無庫存）' : ''}
 									</option>
 								))}
 							</select>
@@ -797,7 +797,7 @@ const images = [...new Set([
 			const qty = quantity instanceof HTMLInputElement ? Math.max(minimumPurchase, Number(quantity.value) || minimumPurchase) : minimumPurchase;
 			const tier = [...priceTiers].filter((item) => qty >= item.minQuantity && (item.maxQuantity == null || qty <= item.maxQuantity)).sort((a, b) => b.minQuantity - a.minQuantity)[0];
 			const amount = tier?.unitPrice ?? base;
-			const text = amount > 0 ? `NT$ ${new Intl.NumberFormat('zh-TW').format(amount)}${tier ? ' / 件（多件優惠）' : ''}` : '價格洽詢';
+			const text = amount > 0 ? `$${new Intl.NumberFormat('zh-TW').format(amount)}${tier ? ' / 件（多件優惠）' : ''}` : '價格洽詢';
 			if (selectedPrice) selectedPrice.textContent = text;
 			sheetPrice.textContent = text;
 		};
