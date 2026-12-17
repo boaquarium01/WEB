@@ -129,8 +129,8 @@ export async function takeSnapshot(path: string, f: Fields): Promise<Snapshot | 
 		};
 	}
 
-	// 折扣碼
-	if (p.startsWith('/shop/discounts')) {
+	// 折扣碼（點數回饋頁不是折扣碼）
+	if (p.startsWith('/shop/discounts') && !p.startsWith('/shop/discounts/points')) {
 		const id = field(f, 'id');
 		const code = field(f, 'code').toUpperCase().replace(/\s+/g, '');
 		const where = id ? eq(discountCodes.id, id) : code ? eq(discountCodes.code, code) : null;

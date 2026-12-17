@@ -15,6 +15,7 @@ import {
 	user,
 } from '../db/schema';
 import { listInventory, type InventoryRow } from './inventory';
+import { refundOrderPoints, upgradeTierIfEligible } from './loyalty';
 import { attachOrderItemImages } from './order-item-images';
 import type { ShippingAddressSnapshot } from './checkout';
 import type { OrderLogistics } from '../ecpay/logistics';
@@ -76,6 +77,9 @@ export type AdminOrderDetail = {
 	shippingFee: number;
 	discount: number;
 	discountCode: string | null;
+	pointsRedeemed: number;
+	pointsToEarn: number;
+	pointsStatus: string;
 	total: number;
 	note: string | null;
 	shippingAddress: ShippingAddressSnapshot;
@@ -579,6 +583,9 @@ export async function getAdminOrder(
 		shippingFee: order.shippingFee,
 		discount: order.discount,
 		discountCode: order.discountCode,
+		pointsRedeemed: order.pointsRedeemed,
+		pointsToEarn: order.pointsToEarn,
+		pointsStatus: order.pointsStatus,
 		total: order.total,
 		note: order.note,
 		shippingAddress: order.shippingAddress as ShippingAddressSnapshot,
@@ -737,6 +744,7 @@ export async function adminMarkShipped(
 
 export async function adminCompleteOrder(orderNumber: string): Promise<void> {
 	const db = getDb();
+	let userId: string | null = null;
 	await db.transaction(async (tx) => {
 		const order = await lockOrder(tx, orderNumber);
 		if (order.status !== 'SHIPPED') {
@@ -748,11 +756,15 @@ export async function adminCompleteOrder(orderNumber: string): Promise<void> {
 			.set({
 				status: 'COMPLETED',
 				shippingStatus: 'DELIVERED',
+				completedAt: now,
 				updatedAt: now,
 			})
 			.where(eq(orders.id, order.id));
 		await tx.insert(orderStatusHistory).values({ orderId: order.id, status: 'COMPLETED', paymentStatus: order.paymentStatus, shippingStatus: 'DELIVERED', createdAt: now });
+		userId = order.userId;
 	});
+	// 訂單完成就檢查升級（失敗不影響完成訂單）
+	if (userId) await upgradeTierIfEligible(userId).catch((error) => console.error('[loyalty] upgrade failed', error));
 }
 
 /**
@@ -811,6 +823,7 @@ export async function adminCancelOrder(
 			})
 			.where(eq(orders.id, order.id));
 		await tx.insert(orderStatusHistory).values({ orderId: order.id, status: 'CANCELLED', paymentStatus: 'CANCELLED', shippingStatus: 'CANCELLED', createdAt: now });
+		await refundOrderPoints(tx, order);
 	});
 }
 

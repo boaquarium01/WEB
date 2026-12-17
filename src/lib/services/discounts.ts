@@ -24,6 +24,8 @@ export type DiscountQuote = {
 	code: string;
 	/** 折抵金額（免運碼時等於被免掉的運費） */
 	discount: number;
+	/** 折掉的商品金額（免運碼為 0）；點數回饋以此計算實付 */
+	goodsDiscount: number;
 	shippingFee: number;
 	total: number;
 	/** 給顧客看的一句說明 */
@@ -118,6 +120,7 @@ export async function quoteDiscount(
 		codeId: code.id,
 		code: code.code,
 		discount,
+		goodsDiscount,
 		shippingFee,
 		total: subtotal + shippingFee - discount,
 		label: `${code.code}｜${describeDiscount(code)}`,

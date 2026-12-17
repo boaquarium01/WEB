@@ -4,6 +4,7 @@
 import server from '@astrojs/cloudflare/entrypoints/server';
 import { cancelExpiredUnpaidOrders } from './lib/services/admin-orders';
 import { runInRequestScope } from './lib/request-scope';
+import { runLoyaltyDaily } from './lib/services/loyalty';
 
 type WorkerEnv = { HYPERDRIVE?: { connectionString: string } };
 
@@ -27,6 +28,9 @@ export default {
 			runInRequestScope({ databaseUrl: env.HYPERDRIVE?.connectionString }, async () => {
 				const cancelled = await cancelExpiredUnpaidOrders();
 				if (cancelled.length) console.info(`[expire-orders] 已自動取消 ${cancelled.length} 筆：${cancelled.join(', ')}`);
+				// 點數：訂單回饋入帳、到期、生日禮、等級年度檢查
+				const loyalty = await runLoyaltyDaily().catch((error) => { console.error('[loyalty] daily failed', error); return null; });
+				if (loyalty) console.info('[loyalty] daily', JSON.stringify(loyalty));
 			}),
 		);
 	},

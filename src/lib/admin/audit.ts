@@ -67,6 +67,10 @@ export function describeAction(path: string, method: string, f: Fields): { actio
 		const map: Record<string, string> = { confirm_payment: '確認收款', mark_shipped: '標記出貨', complete: '完成訂單', cancel: '取消訂單', create_cvs_shipment: '建立超商寄件單', update_member_note: '修改會員備註', save_address: '修改收件資料' };
 		return { action: map[intent] ?? `訂單操作（${intent || method}）`, target: `訂單 ${decodeURIComponent(order)}` };
 	}
+	if (p.startsWith('/shop/discounts/points')) {
+		const map: Record<string, string> = { toggle: '點數回饋開關', base: '修改點數基礎規則', tiers: '修改會員等級', 'rule-add': '新增分類／商品回饋', 'rule-delete': '移除分類／商品回饋', 'campaign-add': '新增店慶', 'campaign-toggle': '啟用／停用店慶', 'campaign-delete': '刪除店慶', adjust: '發送／扣除會員點數', tier: '調整會員等級' };
+		return { action: map[intent] ?? '點數回饋操作', target: pick(f, 'name', 'note', 'userId') };
+	}
 	if (p.startsWith('/shop/discounts')) {
 		const map: Record<string, string> = { save: '儲存折扣碼', toggle: '啟用／停用折扣碼', delete: '刪除折扣碼' };
 		return { action: map[intent] ?? '折扣碼操作', target: pick(f, 'code') };

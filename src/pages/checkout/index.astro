@@ -17,6 +17,8 @@ import { readCvsStore, readCvsStores, SHIP_METHOD_COOKIE } from '../../lib/ecpay
 import { getCustomerByUserId } from '../../lib/services/customer';
 import { CVS_LABEL, MAX_CVS_GOODS_AMOUNT, isCvsSubType, fullStoreName } from '../../lib/ecpay/logistics';
 import { hasLiveProducts } from '../../lib/services/cvs-shipping';
+import { getLoyaltySettings, getMemberTierKey } from '../../lib/services/loyalty';
+import { applyTierShipping, getTier, tierPerks } from '../../lib/services/loyalty-rules';
 
 export const prerender = false;
 
@@ -48,6 +50,7 @@ if (Astro.request.method === 'POST') {
 			receiverPhone: String(form.get('receiverPhone') ?? ''),
 			...(selectedCartItemIds ? { cartItemIds: selectedCartItemIds } : {}),
 			...(submittedDiscountCode ? { discountCode: submittedDiscountCode } : {}),
+			usePoints: Number(form.get('usePoints') || 0),
 		});
 		// 訂單已成立：確認信與店家通知改在背景寄出，顧客不用等寄信就能看到訂單
 		const afterOrder = async () => {
@@ -87,11 +90,18 @@ if (Astro.request.method === 'POST') {
 const checkoutReturnTo = encodeURIComponent(Astro.url.pathname + Astro.url.search);
 const addAddressHref = `/account/addresses?returnTo=${checkoutReturnTo}&new=1`;
 const manageAddressHref = `/account/addresses?returnTo=${checkoutReturnTo}`;
-const [cartView, addresses, shippingMethods] = await Promise.all([
+const [cartView, addresses, rawShippingMethods, loyalty, memberTier] = await Promise.all([
 	getCartView(user.id),
 	listAddressesForUser(user.id),
 	listShippingMethods(true),
+	getLoyaltySettings(),
+	getMemberTierKey(user.id).catch(() => 'NORMAL'),
 ]);
+// 會員等級免運：運費與免運門檻直接以會員價顯示
+const shippingMethods = rawShippingMethods.map((method) => applyTierShipping(loyalty, memberTier, method));
+const loyaltyOn = loyalty.enabled;
+const memberTierInfo = getTier(loyalty, memberTier);
+const tierShippingPerk = loyaltyOn && memberTierInfo.freeShipping !== 'none' ? `${memberTierInfo.name}${tierPerks(memberTierInfo).find((perk) => perk.includes('免運')) ?? ''}` : '';
 
 const cartItems = selectedCartItemIds
 	? cartView.items.filter((item) => selectedCartItemIds?.includes(item.cartItemId))
@@ -294,6 +304,18 @@ const dollars = (amount: number) => `$${new Intl.NumberFormat('zh-TW').format(am
 						</div>
 						<p class="discount-box__msg" data-discount-msg role="status" aria-live="polite"></p>
 					</div>
+					{/* 點數折抵：開關切換用／不用，一次折最多可折的點數（以 10 點為單位） */}
+					{loyaltyOn && (
+						<div class="points-box" data-points-box hidden>
+							<input type="hidden" name="usePoints" value="0" data-points-value />
+							<label class="points-box__row">
+								<span class="points-box__coin" aria-hidden="true">P</span>
+								<span class="points-box__text"><strong>使用點數折抵</strong><small data-points-hint>計算中…</small></span>
+								<span class="points-switch"><input type="checkbox" role="switch" data-points-toggle aria-label="使用點數折抵" /><i aria-hidden="true"></i></span>
+							</label>
+						</div>
+					)}
+					{tierShippingPerk && <p class="tier-perk"><i class="fa-solid fa-crown" aria-hidden="true"></i>{tierShippingPerk}，運費已自動套用</p>}
 					<dl class="totals">
 						<div>
 							<dt>小計</dt>
@@ -307,11 +329,16 @@ const dollars = (amount: number) => `$${new Intl.NumberFormat('zh-TW').format(am
 							<dt>折扣</dt>
 							<dd data-discount-amount></dd>
 						</div>
+						<div class="discount-row" data-points-row hidden>
+							<dt>點數折抵</dt>
+							<dd data-points-amount></dd>
+						</div>
 						<div class="grand">
 							<dt>應付總額</dt>
 							<dd>{dollars(total)}</dd>
 						</div>
 					</dl>
+					{loyaltyOn && <p class="points-earn" data-points-earn hidden><span class="points-box__coin" aria-hidden="true">P</span><span data-points-earn-text></span></p>}
 					{/* 結帳按鈕放在商品明細卡片底部：桌面跟著右欄固定，手機仍是畫面底部的結帳列 */}
 					<div class="actions">
 						<div class="checkout-consent">完成結帳即視為已同意 <button type="button" data-open-terms>購物須知與服務條款</button></div>
@@ -399,7 +426,52 @@ const dollars = (amount: number) => `$${new Intl.NumberFormat('zh-TW').format(am
 		// 已套用折扣碼時，換配送方式要重新試算；沒套用時看有沒有可自動套用的優惠
 		if (appliedCode) void applyDiscount(appliedCode, true);
 		else if (!autoDismissed) void autoDiscount();
+		void refreshPoints();
 	};
+
+	// 點數：伺服器試算可折抵與回饋，畫面上的運費與總額以這次結果為準
+	const pointsBox = document.querySelector<HTMLElement>('[data-points-box]');
+	const pointsToggle = pointsBox?.querySelector<HTMLInputElement>('[data-points-toggle]') ?? null;
+	const pointsValue = pointsBox?.querySelector<HTMLInputElement>('[data-points-value]') ?? null;
+	const pointsHint = pointsBox?.querySelector<HTMLElement>('[data-points-hint]') ?? null;
+	const pointsRow = document.querySelector<HTMLElement>('[data-points-row]');
+	const pointsAmount = document.querySelector<HTMLElement>('[data-points-amount]');
+	const pointsEarn = document.querySelector<HTMLElement>('[data-points-earn]');
+	const pointsEarnText = document.querySelector<HTMLElement>('[data-points-earn-text]');
+	let pointsRequest = 0;
+	async function refreshPoints() {
+		if (!pointsBox) return;
+		const requestId = ++pointsRequest;
+		const selected = shippingLabels.find((label) => label.querySelector<HTMLInputElement>('input')?.checked);
+		const shippingMethodId = selected?.querySelector<HTMLInputElement>('input')?.value ?? '';
+		const cartItemIds = Array.from(document.querySelectorAll<HTMLInputElement>('input[name="cartItemIds"]')).map((input) => input.value);
+		try {
+			const response = await fetch('/api/checkout/points', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shippingMethodId, cartItemIds, code: appliedCode, usePoints: pointsToggle?.checked === true }) });
+			const data = await response.json().catch(() => ({}));
+			if (requestId !== pointsRequest) return;
+			if (!response.ok || !data.enabled) { pointsBox.hidden = true; if (pointsEarn) pointsEarn.hidden = true; return; }
+			pointsBox.hidden = false;
+			const usable = data.maxUsable > 0;
+			if (pointsToggle) { pointsToggle.disabled = !usable; if (!usable) pointsToggle.checked = false; }
+			pointsBox.classList.toggle('is-off', !usable);
+			if (pointsHint) pointsHint.textContent = usable
+				? (data.pointsUsed > 0 ? `已折抵 ${data.pointsUsed.toLocaleString('zh-TW')} 點，剩 ${(data.balance - data.pointsUsed).toLocaleString('zh-TW')} 點` : `可用 ${data.balance.toLocaleString('zh-TW')} 點，本次最多折 ${formatTwd(data.maxDiscount)}`)
+				: data.balance > 0 ? `目前 ${data.balance.toLocaleString('zh-TW')} 點，滿 ${data.unit} 點才能折抵` : '目前沒有可用點數';
+			if (pointsValue) pointsValue.value = String(data.pointsUsed || 0);
+			if (pointsRow) pointsRow.hidden = !(data.pointsUsed > 0);
+			if (pointsAmount) pointsAmount.textContent = `-${formatTwd(data.pointsDiscount)}`;
+			if (shippingFeeLabel) shippingFeeLabel.textContent = formatTwd(data.shippingFee);
+			if (totalLabel) totalLabel.textContent = formatTwd(data.total);
+			if (fixedTotalLabel) fixedTotalLabel.textContent = `NT$ ${new Intl.NumberFormat('zh-TW').format(data.total)}`;
+			if (pointsEarn && pointsEarnText) {
+				pointsEarn.hidden = !(data.earn > 0);
+				pointsEarnText.textContent = `完成訂單後可獲得 ${data.earn.toLocaleString('zh-TW')} 點${data.boost ? `（${data.boost}）` : ''}`;
+			}
+		} catch {
+			/* 點數試算失敗不影響結帳，下單時伺服器會重新計算 */
+		}
+	}
+	pointsToggle?.addEventListener('change', () => void refreshPoints());
 
 	// 宅配顯示收件地址；超商顯示取貨人
 	const deliveryBlocks = Array.from(document.querySelectorAll<HTMLElement>('[data-delivery]'));
@@ -502,6 +574,7 @@ const dollars = (amount: number) => `$${new Intl.NumberFormat('zh-TW').format(am
 			if (previous) clearDiscount(message); else setDiscountMsg(message, true);
 		} finally {
 			if (discountApply && requestId === discountRequest) { discountApply.disabled = false; discountApply.textContent = '套用'; }
+			if (requestId === discountRequest) void refreshPoints();
 		}
 	}
 	const submitDiscount = () => {
@@ -545,6 +618,8 @@ const dollars = (amount: number) => `$${new Intl.NumberFormat('zh-TW').format(am
 	if (discountBox?.dataset.initial && discountInput) { discountInput.value = discountBox.dataset.initial; openDiscountEntry(true); void applyDiscount(discountBox.dataset.initial, true); }
 	else if (discountBox) void autoDiscount();
 	shippingLabels.forEach((label) => label.querySelector('input')?.addEventListener('change', updateShippingTotal));
+	// 進頁面先試算一次點數（之後換配送方式、套用折扣碼都會重算）
+	void refreshPoints();
 	const checkoutForm = document.querySelector<HTMLFormElement>('form.checkout');
 	const confirmButton = checkoutForm?.querySelector<HTMLButtonElement>('button[type="submit"]');
 	// 建立訂單需要幾秒：按鈕改成「建立訂單中…」並蓋上半透明提示，避免顧客以為沒反應而重複按
@@ -812,6 +887,25 @@ const dollars = (amount: number) => `$${new Intl.NumberFormat('zh-TW').format(am
 		cursor: not-allowed;
 	}
 	.shipping-heading { margin-top: 1.4rem; }
+	.points-box { margin-top: .75rem; border: 1px solid #f1d9b5; background: #fffaf2; border-radius: 13px; }
+	.points-box.is-off { border-color: #e4e8e3; background: #f8f9f8; }
+	.points-box__row { display: flex; align-items: center; gap: .7rem; padding: .75rem .9rem; cursor: pointer; }
+	.points-box.is-off .points-box__row { cursor: default; }
+	.points-box__coin { flex: none; display: inline-grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: linear-gradient(145deg, #f8c35a, #e59a1c); color: #fff; font-weight: 800; font-size: .8rem; }
+	.points-box.is-off .points-box__coin { filter: grayscale(1); opacity: .6; }
+	.points-box__text { flex: 1; display: grid; gap: .1rem; min-width: 0; }
+	.points-box__text small { color: var(--aq-muted); font-size: .82rem; }
+	.points-switch { position: relative; flex: none; width: 2.75rem; height: 1.6rem; }
+	.points-switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+	.points-switch input:disabled { cursor: not-allowed; }
+	.points-switch i { position: absolute; inset: 0; border-radius: 999px; background: #cfd5d0; transition: background .18s ease; pointer-events: none; }
+	.points-switch i::after { content: ''; position: absolute; top: 3px; left: 3px; width: calc(1.6rem - 6px); height: calc(1.6rem - 6px); border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.2); transition: transform .18s ease; }
+	.points-switch input:checked + i { background: #e59a1c; }
+	.points-switch input:checked + i::after { transform: translateX(1.15rem); }
+	.points-switch input:focus-visible + i { outline: 2px solid var(--aq-primary); outline-offset: 2px; }
+	.points-earn { display: flex; align-items: center; gap: .5rem; margin: .6rem 0 0; padding: .55rem .75rem; border-radius: 10px; background: #fff6e6; color: #8a5a00; font-size: .88rem; font-weight: 600; }
+	.points-earn .points-box__coin { width: 1.3rem; height: 1.3rem; font-size: .7rem; }
+	.tier-perk { display: flex; align-items: center; gap: .4rem; margin: .6rem 0 0; color: #8a5a00; font-size: .85rem; }
 	.shipping-options { display: grid; gap: .65rem; padding: 0; list-style: none; }
 	.shipping-option { display: flex; align-items: center; gap: .75rem; padding: .9rem 1rem; border: 1px solid #e4e8e3; border-radius: 13px; cursor: pointer; }
 	.shipping-option:has(input:checked) { border-color: var(--aq-primary); background: #f3f8f5; }

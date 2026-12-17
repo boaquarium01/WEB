@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { getDb } from '../db/client';
+import { refundOrderPoints } from './loyalty';
 import {
 	inventory,
 	inventoryMovements,
@@ -162,6 +163,7 @@ export async function cancelOrderForUser(
 			})
 			.where(eq(orders.id, order.id));
 		await tx.insert(orderStatusHistory).values({ orderId: order.id, status: 'CANCELLED', paymentStatus: 'CANCELLED', shippingStatus: 'CANCELLED', createdAt: now });
+		await refundOrderPoints(tx, order);
 	});
 
 	const view = await getOrderForUser(userId, number);

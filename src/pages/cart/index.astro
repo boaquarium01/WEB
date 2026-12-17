@@ -12,6 +12,11 @@ import { listShippingMethods } from '../../lib/services/shipping';
 import { liveProductIds } from '../../lib/services/cvs-shipping';
 import { shipHintState } from '../../lib/cart-ship-hint';
 import { isCvsSubType } from '../../lib/ecpay/logistics';
+import { inArray } from 'drizzle-orm';
+import { getDb } from '../../lib/db/client';
+import { products as productsTable } from '../../lib/db/schema';
+import { getLoyaltySettings, getMemberTierKey, getPointsBalance } from '../../lib/services/loyalty';
+import { computeEarn, getTier, maxRedeemable, pointsToDollars } from '../../lib/services/loyalty-rules';
 
 export const prerender = false;
 
@@ -91,6 +96,25 @@ try {
 const cartHasLive = cart.items.some((item) => liveIds.has(item.productId));
 const shipThresholds = { cvs: shipHints.find((h) => h.kind === 'cvs')?.threshold ?? null, home: shipHints.find((h) => h.kind === 'home')?.threshold ?? null };
 const shipNow = shipHintState(cart.subtotal, shipThresholds, cartHasLive);
+// 點數：可用點數與這車預計回饋（結帳頁才選用／不用）
+let cartPoints: { tierName: string; balance: number; usable: number; usableDollars: number; earn: number } | null = null;
+try {
+	const loyalty = await getLoyaltySettings();
+	if (loyalty.enabled && cart.items.length) {
+		const ids = [...new Set(cart.items.map((item) => item.productId))];
+		const [tierKey, balance, types] = await Promise.all([
+			getMemberTierKey(user.id),
+			getPointsBalance(user.id),
+			getDb().select({ id: productsTable.id, productType: productsTable.productType }).from(productsTable).where(inArray(productsTable.id, ids)),
+		]);
+		const typeById = new Map(types.map((row) => [row.id, row.productType]));
+		const usable = maxRedeemable(loyalty, balance, cart.subtotal);
+		const earn = computeEarn(loyalty, { tier: tierKey, at: new Date(), lines: cart.items.map((item) => ({ productId: item.productId, category: typeById.get(item.productId) ?? null, lineSubtotal: item.lineTotal })), goodsDiscount: 0, pointsDiscount: 0 }).points;
+		cartPoints = { tierName: getTier(loyalty, tierKey).name, balance, usable, usableDollars: pointsToDollars(loyalty, usable), earn };
+	}
+} catch (pointsError) {
+	console.error('[cart] points unavailable', pointsError);
+}
 /** 商品列的單價／小計不顯示「NT」，只用 $ 開頭 */
 const itemPrice = (amount: number) => `$${new Intl.NumberFormat('zh-TW').format(amount)}`;
 ---
@@ -114,7 +138,7 @@ const itemPrice = (amount: number) => `$${new Intl.NumberFormat('zh-TW').format(
 			</div>
 		) : (
 			<>
-				<div class="cart-layout"><section class="cart-items-panel"><div class="cart-columns"><div class="mark-column"><label class="select-all"><input type="checkbox" data-select-all checked aria-label="全選商品" /></label></div><span class="column-product">商品</span><span class="column-unit-price">單價</span><span class="column-quantity">數量</span><span class="column-total">總計</span><button class="edit-toggle" type="button" data-edit-toggle>編輯</button></div><ul class="lines">
+				{cartPoints && <a class="cart-points" href="/account/points"><span class="cart-points__coin" aria-hidden="true">P</span><span class="cart-points__text"><strong>{cartPoints.tierName}・可用 {cartPoints.balance.toLocaleString('zh-TW')} 點</strong><small>{cartPoints.usable > 0 ? `結帳時可折抵 ${cartPoints.usableDollars.toLocaleString('zh-TW')}` : '結帳時可選擇是否使用點數'}{cartPoints.earn > 0 ? `・本車預計回饋 ${cartPoints.earn.toLocaleString('zh-TW')} 點` : ''}</small></span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>}<div class="cart-layout"><section class="cart-items-panel"><div class="cart-columns"><div class="mark-column"><label class="select-all"><input type="checkbox" data-select-all checked aria-label="全選商品" /></label></div><span class="column-product">商品</span><span class="column-unit-price">單價</span><span class="column-quantity">數量</span><span class="column-total">總計</span><button class="edit-toggle" type="button" data-edit-toggle>編輯</button></div><ul class="lines">
 					{cart.items.map((item) => (
 						<li class="line" data-cart-line data-item-id={item.cartItemId} data-product-id={item.productId} data-live={liveIds.has(item.productId) ? '1' : undefined} data-unit-price={item.unitPrice} data-base-unit-price={item.baseUnitPrice} data-minimum-purchase={item.minimumPurchaseQuantity} data-price-tiers={JSON.stringify(item.priceTiers)} data-stock-limit={item.available >= 0 ? item.available : ''} data-line-total={item.lineTotal} data-quantity={item.quantity}>
 							<label class="line-select"><input type="checkbox" data-item-select value={item.cartItemId} checked aria-label={`選擇${item.productName}`} /></label>
@@ -572,6 +596,12 @@ const itemPrice = (amount: number) => `$${new Intl.NumberFormat('zh-TW').format(
 		cursor: pointer;
 	}
 
+	.cart-points { display: flex; align-items: center; gap: .7rem; margin: 0 0 1rem; padding: .75rem 1rem; border: 1px solid #f1d9b5; border-radius: 14px; background: #fffaf2; color: #5c4108 !important; text-decoration: none; }
+	.cart-points__coin { flex: none; display: inline-grid; place-items: center; width: 1.7rem; height: 1.7rem; border-radius: 50%; background: linear-gradient(145deg, #f8c35a, #e59a1c); color: #fff; font-weight: 800; font-size: .8rem; }
+	.cart-points__text { flex: 1; display: grid; gap: .1rem; min-width: 0; }
+	.cart-points__text strong { font-size: .9rem; }
+	.cart-points__text small { color: #8a6a2a; font-size: .8rem; }
+	.cart-points > i { color: #c9a160; font-size: .75rem; }
 	.summary {
 		margin-top: 0;
 		padding: 1.1rem 1.2rem;

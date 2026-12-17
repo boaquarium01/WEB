@@ -171,6 +171,10 @@ export const customers = pgTable(
 		/** 生日（YYYY-MM-DD）：會員填一次後鎖定，之後只有店家能改；未來生日禮用 */
 		birthday: date('birthday', { mode: 'string' }),
 		note: text('note'),
+		/** 會員等級（NORMAL／SILVER／GOLD／PLATINUM），見 services/loyalty.ts */
+		memberTier: text('member_tier').notNull().default('NORMAL'),
+		/** 下次檢查是否降級的時間（升級時設為一年後） */
+		tierReviewAt: timestamp('tier_review_at', { withTimezone: true }),
 		termsAcceptedAt: timestamp('terms_accepted_at', { withTimezone: true }),
 		onboardingCompleted: boolean('onboarding_completed').notNull().default(true),
 		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -434,6 +438,11 @@ export const orders = pgTable(
 		discountCode: text('discount_code'),
 		/** 綠界超商物流單（寄件代碼、狀態）；見 lib/ecpay/logistics.ts OrderLogistics */
 		logistics: jsonb('logistics'),
+		/** 點數：折抵用掉幾點、完成後預計發幾點、發點狀態 NONE／PENDING／AWARDED／VOID */
+		pointsRedeemed: integer('points_redeemed').notNull().default(0),
+		pointsToEarn: integer('points_to_earn').notNull().default(0),
+		pointsStatus: text('points_status').notNull().default('NONE'),
+		completedAt: timestamp('completed_at', { withTimezone: true }),
 		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 		updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 	},
@@ -707,3 +716,24 @@ export const discountCodes = pgTable('discount_codes', {
 	createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 	updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** 點數明細：正數為入帳（remaining 記剩多少可用、expires_at 到期），負數為折抵／到期／收回 */
+export const pointsLedger = pgTable(
+	'points_ledger',
+	{
+		id: uuid('id').defaultRandom().primaryKey(),
+		userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+		delta: integer('delta').notNull(),
+		/** EARN 訂單回饋、REDEEM 折抵、REFUND 取消退回、BIRTHDAY 生日、ADMIN 管理員調整、EXPIRE 到期 */
+		kind: text('kind').notNull(),
+		remaining: integer('remaining').notNull().default(0),
+		expiresAt: timestamp('expires_at', { withTimezone: true }),
+		orderId: uuid('order_id'),
+		note: text('note'),
+		/** 折抵時記錄扣了哪幾筆入帳（取消時原路退回） */
+		meta: jsonb('meta'),
+		createdBy: text('created_by'),
+		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+	},
+	(t) => [index('points_ledger_user_idx').on(t.userId, t.createdAt), index('points_ledger_order_idx').on(t.orderId)],
+);

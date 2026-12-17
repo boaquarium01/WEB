@@ -119,6 +119,7 @@ export type EmailOrder = {
 	shippingFee: number;
 	discount: number;
 	discountCode?: string | null;
+	pointsRedeemed?: number;
 	total: number;
 	items: { productName: string; skuName: string | null; quantity: number; unitPrice: number; subtotal: number }[];
 	shippingAddress: { recipientName: string; phone: string; postalCode: string; city: string; district: string; addressLine: string; shippingMethodName?: string | null; cvsSubType?: string };
@@ -131,6 +132,7 @@ const textTotals = (order: EmailOrder) => [
 	`商品小計：${formatTwd(order.subtotal)}`,
 	`運費：${formatTwd(order.shippingFee)}`,
 	...(order.discount > 0 ? [`折扣${order.discountCode ? `（${order.discountCode}）` : ''}：-${formatTwd(order.discount)}`] : []),
+	...(order.pointsRedeemed ? [`點數折抵（${order.pointsRedeemed} 點）：-${formatTwd(order.subtotal + order.shippingFee - order.discount - order.total)}`] : []),
 	`應付總額：${formatTwd(order.total)}`,
 ];
 
@@ -145,6 +147,7 @@ function htmlItems(order: EmailOrder): string {
 		${line('商品小計', formatTwd(order.subtotal))}
 		${line('運費', formatTwd(order.shippingFee))}
 		${order.discount > 0 ? line(`折扣${order.discountCode ? `（${escapeHtml(order.discountCode)}）` : ''}`, `-${formatTwd(order.discount)}`) : ''}
+		${order.pointsRedeemed ? line(`點數折抵（${order.pointsRedeemed} 點）`, `-${formatTwd(order.subtotal + order.shippingFee - order.discount - order.total)}`) : ''}
 		${line('應付總額', formatTwd(order.total), true)}
 	</table>`;
 }

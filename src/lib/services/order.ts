@@ -37,6 +37,9 @@ export type OrderView = {
 	shippingFee: number;
 	discount: number;
 	discountCode: string | null;
+	pointsRedeemed: number;
+	pointsToEarn: number;
+	pointsStatus: string;
 	total: number;
 	note: string | null;
 	shippingAddress: ShippingAddressSnapshot;
@@ -105,6 +108,9 @@ export async function getOrderForUser(
 		shippingFee: order.shippingFee,
 		discount: order.discount,
 		discountCode: order.discountCode,
+		pointsRedeemed: order.pointsRedeemed,
+		pointsToEarn: order.pointsToEarn,
+		pointsStatus: order.pointsStatus,
 		total: order.total,
 		note: order.note,
 		shippingAddress: order.shippingAddress as ShippingAddressSnapshot,

@@ -278,10 +278,15 @@ const canCancel = [
 					<dt>折扣{order.discountCode && <span class="discount-code">{order.discountCode}</span>}</dt>
 					<dd>-{dollars(order.discount)}</dd>
 				</div>}
+				{order.pointsRedeemed > 0 && <div class="discount-line">
+					<dt>點數折抵<span class="discount-code">{order.pointsRedeemed} 點</span></dt>
+					<dd>-{dollars(order.subtotal + order.shippingFee - order.discount - order.total)}</dd>
+				</div>}
 				<div class="grand">
 					<dt>總計</dt>
 					<dd>{formatTwd(order.total)}</dd>
 				</div>
+				{order.pointsToEarn > 0 && <p class="points-note">點數回饋 {order.pointsToEarn} 點・{({ PENDING: '訂單完成 7 天後入帳', AWARDED: '已入帳', VOID: '已取消' } as Record<string, string>)[order.pointsStatus] ?? ''}</p>}
 			</dl>
 		</section>
 		</div>
@@ -731,4 +736,5 @@ const canCancel = [
 	}
 	.discount-code { display: inline-block; margin-left: 6px; padding: 1px 7px; border: 1px dashed var(--commerce-primary); border-radius: 6px; color: var(--commerce-primary-dark); font-size: 12px; font-weight: 700; letter-spacing: .04em; }
 	.discount-line dd { color: #c2410c; }
+	.points-note { margin: 8px 0 0; color: #8a5a00; font-size: 13px; }
 </style>

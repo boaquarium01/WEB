@@ -187,7 +187,6 @@ const images = [...new Set([
 				) : null
 			}
 
-			{supplierLabel && <p class="product-supplier"><span>供應廠商：</span>{supplierLabel}</p>}
 			{
 				bodyHtml ? (
 					<section class="body">
@@ -199,6 +198,7 @@ const images = [...new Set([
 			}
 			{/* 沒有價格的商品：LINE 詢問按鈕放在說明文字下方、提醒上方 */}
 			{inquiryOnly && <a class="inquiry-box__btn inquiry-cta" href="https://lin.ee/nG8kcR2" target="_blank" rel="noopener"><i class="fa-brands fa-line" aria-hidden="true"></i>LINE 詢問商品</a>}
+			{supplierLabel && <p class="product-supplier"><span>供應廠商：</span>{supplierLabel}</p>}
 			{product.requiresManualConfirmation && <p class="ref-note">活體商品：需要人工確認。</p>}
 			{product.homeDeliveryOnly && <p class="ref-note">此商品僅限宅配，不提供超商取貨。</p>}
 			<p class="ref-note">網站僅供參考，實際以門市與訂單確認為準。</p>
@@ -517,12 +517,19 @@ const images = [...new Set([
 	:global(.purchase-sheet) { position:fixed; inset:auto 0 0; width:100%; max-width:600px; max-height:min(86dvh,760px); margin:0 auto; padding:0; border:0; border-radius:22px 22px 0 0; background:#fff; color:var(--aq-ink); box-shadow:0 -12px 48px #132c2533; overflow:hidden; }
 	:global(.purchase-sheet::backdrop) { background:rgba(15,31,27,.4); }
 	:global(.purchase-sheet[open]) { display:flex; flex-direction:column; animation:purchase-sheet-in .22s ease-out; }
-	:global(.purchase-sheet-header) { display:flex; align-items:center; gap:12px; flex:none; padding:18px 16px 14px; border-bottom:1px solid var(--aq-line); }
-	:global(.purchase-sheet-image) { width:64px; height:64px; flex:none; object-fit:cover; border:1px solid var(--aq-line); border-radius:10px; }
-	:global(.purchase-sheet-image[hidden]) { display:none; }
+	:global(.purchase-sheet-header) { display:flex; align-items:flex-end; gap:14px; flex:none; padding:18px 16px 14px; border-bottom:1px solid var(--aq-line); }
+	:global(.purchase-sheet-zoom) { position:relative; flex:none; width:min(34vw,128px); aspect-ratio:1; padding:0; overflow:hidden; border:1px solid var(--aq-line); border-radius:12px; background:var(--aq-mist); cursor:zoom-in; }
+	:global(.purchase-sheet-zoom[hidden]) { display:none; }
+	:global(.purchase-sheet-zoom:focus-visible) { outline:2px solid var(--aq-primary); outline-offset:2px; }
+	:global(.purchase-sheet-image) { display:block; width:100%; height:100%; object-fit:cover; }
+	:global(.purchase-sheet-zoom__icon) { position:absolute; top:6px; right:6px; display:grid; place-items:center; width:26px; height:26px; border-radius:50%; background:rgba(20,30,29,.55); color:#fff; font-size:11px; }
 	:global(.purchase-sheet-summary) { flex:1; min-width:0; }
-	:global(.purchase-sheet-summary h2) { margin:0; font-size:15px; font-weight:700; line-height:1.45; overflow-wrap:anywhere; }
-	:global(.purchase-sheet-price) { margin:5px 0 0; color:var(--aq-primary-dark); font-size:20px; font-weight:750; line-height:1.3; }
+	:global(.purchase-sheet-summary) { align-self:stretch; display:flex; flex-direction:column; justify-content:flex-end; gap:6px; }
+	:global(.purchase-sheet-summary h2) { display:-webkit-box; margin:0; overflow:hidden; font-size:15px; font-weight:700; line-height:1.45; overflow-wrap:anywhere; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
+	:global(.purchase-sheet-price) { margin:0; color:#c0391b; font-size:24px; font-weight:800; line-height:1.2; font-variant-numeric:tabular-nums; }
+	:global(.purchase-sheet-stock) { margin:0; color:var(--aq-muted); font-size:14px; line-height:1.4; }
+	:global(.purchase-sheet-stock:empty) { display:none; }
+	:global(.purchase-sheet) .variant-stock:not(:empty) { display:none; }
 	:global(.purchase-sheet-close) { display:grid; place-items:center; align-self:flex-start; flex:none; width:36px; height:36px; padding:0; border:0; border-radius:50%; background:#f0f4f1; color:#6a8177; font-size:18px; cursor:pointer; }
 	:global(.purchase-sheet-content) { min-height:0; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
 	:global(.purchase-sheet) .add-form { margin:0; padding:16px 16px 0; border:0; border-radius:0; background:#fff; box-shadow:none; }
@@ -750,14 +757,18 @@ const images = [...new Set([
 		const sheet = document.createElement('dialog'); sheet.className = 'purchase-sheet'; sheet.setAttribute('aria-labelledby', 'purchase-sheet-title');
 		const sheetHeader = document.createElement('header'); sheetHeader.className = 'purchase-sheet-header';
 		const sheetImage = document.createElement('img'); sheetImage.alt = ''; sheetImage.className = 'purchase-sheet-image';
+		const sheetZoom = document.createElement('button'); sheetZoom.type = 'button'; sheetZoom.className = 'purchase-sheet-zoom'; sheetZoom.setAttribute('aria-label', '放大檢視商品圖片');
+		const sheetZoomIcon = document.createElement('span'); sheetZoomIcon.className = 'purchase-sheet-zoom__icon'; sheetZoomIcon.setAttribute('aria-hidden', 'true'); sheetZoomIcon.innerHTML = '<i class="fa-solid fa-up-right-and-down-left-from-center"></i>';
+		sheetZoom.append(sheetImage, sheetZoomIcon);
 		const initialImage = document.querySelector<HTMLImageElement>('.product-carousel img');
-		if (initialImage) sheetImage.src = initialImage.currentSrc || initialImage.src; else sheetImage.hidden = true;
+		if (initialImage) sheetImage.src = initialImage.currentSrc || initialImage.src; else sheetZoom.hidden = true;
 		const sheetSummary = document.createElement('div'); sheetSummary.className = 'purchase-sheet-summary';
 		const sheetTitle = document.createElement('h2'); sheetTitle.id = 'purchase-sheet-title'; sheetTitle.textContent = document.querySelector('.summary h1')?.textContent || '選擇規格';
 		const sheetPrice = document.createElement('p'); sheetPrice.className = 'purchase-sheet-price'; sheetPrice.textContent = price?.textContent || ''; sheetPrice.setAttribute('aria-live', 'polite');
-		sheetSummary.append(sheetTitle, sheetPrice);
+		const sheetStock = document.createElement('p'); sheetStock.className = 'purchase-sheet-stock';
+		sheetSummary.append(sheetTitle, sheetPrice, sheetStock);
 		const closeButton = document.createElement('button'); closeButton.type = 'button'; closeButton.className = 'purchase-sheet-close'; closeButton.setAttribute('aria-label', '關閉規格面板'); closeButton.innerHTML = '<i class="fa-solid fa-xmark" aria-hidden="true"></i>';
-		sheetHeader.append(sheetImage, sheetSummary, closeButton);
+		sheetHeader.append(sheetZoom, sheetSummary, closeButton);
 		const sheetContent = document.createElement('div'); sheetContent.className = 'purchase-sheet-content'; sheet.append(sheetHeader, sheetContent);
 		const dock = document.createElement('div'); dock.className = 'purchase-dock'; dock.hidden = true; dock.setAttribute('aria-label', '購買商品');
 		const dockCart = document.createElement('button'); dockCart.type = 'button'; dockCart.className = 'purchase-dock-cart'; dockCart.innerHTML = '<i class="fa-solid fa-cart-plus" aria-hidden="true"></i>加入購物車';
@@ -765,8 +776,22 @@ const images = [...new Set([
 		for (const button of [dockCart, dockBuy]) { button.setAttribute('aria-haspopup', 'dialog'); button.setAttribute('aria-controls', 'purchase-sheet'); button.setAttribute('aria-expanded', 'false'); }
 		sheet.id = 'purchase-sheet'; dock.append(dockCart, dockBuy); document.body.append(sheet, dock);
 		let sheetTrigger: HTMLButtonElement | null = null, originalOverflow = '';
+		const lightbox = document.getElementById('productLightbox');
+		const lightboxHome = document.createComment('product lightbox');
+		lightbox?.before(lightboxHome);
+		const lightboxShown = () => Boolean(lightbox && !lightbox.hidden && lightbox.parentNode === sheet);
+		const pathOf = (url: string) => { try { return new window.URL(url, location.href).pathname; } catch { return url; } };
+		sheetZoom.addEventListener('click', () => {
+			const triggers = Array.from(document.querySelectorAll<HTMLElement>('[data-product-lightbox-trigger]'));
+			if (!triggers.length || !lightbox) return;
+			const current = pathOf(sheetImage.currentSrc || sheetImage.src);
+			const trigger = triggers.find((item) => pathOf(item.dataset.src ?? '') === current) ?? triggers[0]!;
+			sheet.append(lightbox);
+			trigger.click();
+		});
 		const closeSheet = (restoreFocus = true) => {
 			if (!sheet.open) return;
+			if (lightbox && lightbox.parentNode === sheet) lightboxHome.after(lightbox);
 			sheet.close(); document.documentElement.style.overflow = originalOverflow;
 			[dockCart, dockBuy].forEach((button) => button.setAttribute('aria-expanded', 'false'));
 			if (restoreFocus) sheetTrigger?.focus({ preventScroll:true });
@@ -781,8 +806,8 @@ const images = [...new Set([
 		};
 		dockCart.addEventListener('click', () => openSheet('cart', dockCart)); dockBuy.addEventListener('click', () => openSheet('buy', dockBuy));
 		closeButton.addEventListener('click', () => closeSheet());
-		sheet.addEventListener('cancel', (event) => { event.preventDefault(); closeSheet(); });
-		sheet.addEventListener('click', (event) => { if (event.target !== sheet) return; const box = sheet.getBoundingClientRect(); if (event.clientY < box.top || event.clientY > box.bottom || event.clientX < box.left || event.clientX > box.right) closeSheet(); });
+		sheet.addEventListener('cancel', (event) => { event.preventDefault(); if (!lightboxShown()) closeSheet(); });
+		sheet.addEventListener('click', (event) => { if (event.target !== sheet || lightboxShown()) return; const box = sheet.getBoundingClientRect(); if (event.clientY < box.top || event.clientY > box.bottom || event.clientX < box.left || event.clientX > box.right) closeSheet(); });
 		const syncPurchaseLayout = () => {
 			closeSheet(false);
 			if (mobilePurchase.matches) { sheetContent.appendChild(form); dock.hidden = false; }
@@ -868,11 +893,12 @@ const images = [...new Set([
 				(stockStatus as HTMLElement).hidden = match.disabled;
 				stockStatus.textContent = match.disabled ? '' : available < 0 ? '庫存充足' : `庫存 ${available}`;
 			}
+			sheetStock.textContent = match.disabled ? '此規格暫無庫存' : stockStatus?.textContent || '';
 			const amount = Number(match.dataset.price);
 			if (Number.isFinite(amount)) displayPrice(amount);
 			const carousel = document.querySelector('.product-carousel');
 			const imageUrl = match.dataset.image || (carousel instanceof HTMLElement ? carousel.dataset.baseImage : '');
-			if (imageUrl) { sheetImage.src = imageUrl; sheetImage.hidden = false; }
+			if (imageUrl) { sheetImage.src = imageUrl; sheetZoom.hidden = false; }
 			if (switchImage && imageUrl && carousel) carousel.dispatchEvent(new CustomEvent('product:select-image', { detail: { url: imageUrl } }));
 			updateQuantityBounds();
 		};

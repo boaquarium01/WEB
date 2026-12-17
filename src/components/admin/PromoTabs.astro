@@ -1,0 +1,22 @@
+---
+/** 後台「折扣碼」頁的分頁：折扣碼／點數回饋設定／會員點數 */
+import { getAdminBasePath } from '../../lib/admin/path';
+
+interface Props { current: 'codes' | 'points' | 'members' }
+const { current } = Astro.props;
+const base = `${getAdminBasePath()}/shop/discounts`;
+const tabs = [
+	{ key: 'codes', label: '折扣碼', icon: 'fa-ticket', href: base },
+	{ key: 'points', label: '點數回饋', icon: 'fa-coins', href: `${base}/points` },
+	{ key: 'members', label: '會員點數', icon: 'fa-users', href: `${base}/points?view=members` },
+];
+---
+<nav class="promo-tabs" aria-label="優惠分頁">
+	{tabs.map((tab) => <a href={tab.href} class:list={{ active: tab.key === current }} aria-current={tab.key === current ? 'page' : undefined}><i class:list={['fa-solid', tab.icon]} aria-hidden="true"></i>{tab.label}</a>)}
+</nav>
+<style>
+	.promo-tabs { display: flex; gap: 6px; margin: 0 0 16px; padding: 4px; border: 1px solid var(--commerce-line); border-radius: 12px; background: #fff; overflow-x: auto; }
+	.promo-tabs a { display: inline-flex; flex: 1 0 auto; align-items: center; justify-content: center; gap: 7px; min-height: 40px; padding: 0 14px; border-radius: 9px; color: #52676b; font-size: 14px; font-weight: 750; text-decoration: none; white-space: nowrap; }
+	.promo-tabs a.active { background: var(--commerce-primary); color: #fff; }
+	.promo-tabs a:not(.active):hover { background: #f1f6f5; }
+</style>

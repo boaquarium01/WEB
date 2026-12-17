@@ -1,0 +1,157 @@
+---
+/** 會員等級與點數：等級卡、升級進度、點數餘額與明細、各等級權益、回饋規則 */
+import AccountLayout from '../../layouts/AccountLayout.astro';
+import { getMemberPoints, LEDGER_LABEL } from '../../lib/services/loyalty';
+import { activeBoosts, boostLabel, tierPerks } from '../../lib/services/loyalty-rules';
+
+export const prerender = false;
+
+const user = Astro.locals.user;
+if (!user) return Astro.redirect('/account/login?returnTo=/account/points');
+
+const data = await getMemberPoints(user.id);
+if (!data.settings.enabled) return Astro.redirect('/account/orders');
+
+const { settings, tier } = data;
+const n = (value: number) => value.toLocaleString('zh-TW');
+const day = (date: Date | null) => (date ? new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date) : '');
+const boosts = activeBoosts(settings, new Date());
+const tab = Astro.url.searchParams.get('tab') === 'history' ? 'history' : 'level';
+const ratePer = Math.round(100 / Math.max(settings.baseRate, 0.01));
+---
+
+<AccountLayout title="會員等級與點數">
+	<h1>會員等級</h1>
+	<p class="lead">近 12 個月在官網累計消費 {`$${n(data.spend)}`}</p>
+
+	<section class:list={['tier-card', `tier-card--${tier.key.toLowerCase()}`]}>
+		<div class="tier-card__top">
+			<div>
+				<span class="tier-card__label">目前等級</span>
+				<strong class="tier-card__name"><i class="fa-solid fa-crown" aria-hidden="true"></i>{tier.name}</strong>
+			</div>
+			<div class="tier-card__points">
+				<span class="tier-card__label">可用點數</span>
+				<strong><span class="coin" aria-hidden="true">P</span>{n(data.balance)}</strong>
+			</div>
+		</div>
+		{data.next ? (
+			<div class="tier-progress">
+				<div class="tier-progress__bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(data.progress * 100)} aria-label={`升級${data.next.name}進度`}><span style={`width:${Math.max(4, data.progress * 100)}%`}></span></div>
+				<p>再消費 <b>{`$${n(data.remaining)}`}</b> 升級為 <b>{data.next.name}</b></p>
+			</div>
+		) : <p class="tier-progress__top">已是最高等級，感謝您的支持！</p>}
+		<ul class="tier-card__perks">
+			{tierPerks(tier, settings.baseRate).map((perk) => <li><i class="fa-solid fa-check" aria-hidden="true"></i>{perk}</li>)}
+		</ul>
+		{data.reviewAt && <p class="tier-card__review">等級效期至 {day(data.reviewAt)}，屆時近 12 個月消費未達門檻會降一級</p>}
+	</section>
+
+	<div class="point-stats">
+		<div><span>待入帳</span><strong>{n(data.pending)}</strong><small>訂單完成 {settings.awardDelayDays} 天後入帳</small></div>
+		<div class:list={{ warn: data.expiringSoon > 0 }}><span>30 天內到期</span><strong>{n(data.expiringSoon)}</strong><small>{data.expiringAt ? `最早 ${day(data.expiringAt)} 到期` : '目前沒有即將到期的點數'}</small></div>
+	</div>
+
+	{boosts.length > 0 && (
+		<p class="boost"><i class="fa-solid fa-bolt" aria-hidden="true"></i>今天 {boosts.map((b) => `${b.name}${b.categories.length ? '（指定分類）' : ''} ${boostLabel(b)}`).join('、')} 點數回饋中</p>
+	)}
+
+	<nav class="tabs" aria-label="點數分頁">
+		<a href="/account/points" class:list={{ active: tab === 'level' }} aria-current={tab === 'level' ? 'page' : undefined}>等級權益</a>
+		<a href="/account/points?tab=history" class:list={{ active: tab === 'history' }} aria-current={tab === 'history' ? 'page' : undefined}>點數明細</a>
+	</nav>
+
+	{tab === 'level' ? (
+		<>
+			<ul class="tier-list">
+				{settings.tiers.map((t) => (
+					<li class:list={['tier-row', `tier-row--${t.key.toLowerCase()}`, { current: t.key === tier.key }]}>
+						<div class="tier-row__head"><strong>{t.name}</strong>{t.key === tier.key && <span class="now">目前</span>}</div>
+						<p class="tier-row__need">{t.threshold > 0 ? `近 12 個月消費滿 $${n(t.threshold)}` : '註冊即享'}</p>
+						<p class="tier-row__perks">{tierPerks(t, settings.baseRate).join('・')}</p>
+					</li>
+				))}
+			</ul>
+			<section class="rules">
+				<h2>點數規則</h2>
+				<ul>
+					<li>每消費 {ratePer} 元送 1 點，1 點折 {settings.pointValue} 元，結帳時每 {settings.redeemUnit} 點為一單位折抵。</li>
+					<li>以實付商品金額計算（扣除折扣與點數折抵），運費不列入；部分商品或分類回饋比例不同。</li>
+					<li>點數於訂單完成 {settings.awardDelayDays} 天後入帳，有效期 {settings.expiryMonths} 個月，只能在官網使用。</li>
+					{settings.memberDay.enabled && <li>每月 {settings.memberDay.day} 號{settings.memberDay.name}，點數 {settings.memberDay.multiplier} 倍。</li>}
+					{settings.campaigns.length > 0 && <li>店慶期間另有點數加倍或加碼，以活動公告為準。</li>}
+					<li>單筆訂單回饋最多為實付金額的 {settings.maxEarnPercent}%。</li>
+					<li>訂單完成即依近 12 個月消費升級；等級每年檢查一次，未達門檻降一級。</li>
+					<li>訂單取消時，折抵的點數會退回，該筆訂單不回饋點數。</li>
+				</ul>
+			</section>
+		</>
+	) : (
+		data.ledger.length ? (
+			<ul class="ledger">
+				{data.ledger.map((entry) => (
+					<li>
+						<div><strong>{entry.note || LEDGER_LABEL[entry.kind] || '點數異動'}</strong><small>{day(entry.createdAt)}{entry.delta > 0 && entry.expiresAt ? `・${day(entry.expiresAt)} 到期` : ''}</small></div>
+						<span class:list={['delta', entry.delta > 0 ? 'plus' : 'minus']}>{entry.delta > 0 ? '+' : ''}{n(entry.delta)}</span>
+					</li>
+				))}
+			</ul>
+		) : <p class="empty">還沒有點數紀錄，完成第一筆訂單就會開始累積點數。</p>
+	)}
+</AccountLayout>
+
+<style>
+	.tier-card { position: relative; overflow: hidden; padding: 1.25rem 1.3rem 1.1rem; border-radius: 18px; color: #fff; background: linear-gradient(135deg, #2f8f7f, #156a66); box-shadow: 0 12px 28px rgba(21, 106, 102, .22); }
+	.tier-card::after { content: ''; position: absolute; right: -40px; top: -50px; width: 180px; height: 180px; border-radius: 50%; background: rgba(255, 255, 255, .08); }
+	.tier-card--silver { background: linear-gradient(135deg, #8a99a8, #56677a); box-shadow: 0 12px 28px rgba(70, 85, 101, .25); }
+	.tier-card--gold { background: linear-gradient(135deg, #e2b450, #b07d14); box-shadow: 0 12px 28px rgba(176, 125, 20, .28); }
+	.tier-card--platinum { background: linear-gradient(135deg, #46545c, #161e23); box-shadow: 0 12px 28px rgba(22, 30, 35, .35); }
+	.tier-card__top { position: relative; z-index: 1; display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; }
+	.tier-card__label { display: block; font-size: .78rem; opacity: .85; }
+	.tier-card__name { display: flex; align-items: center; gap: .45rem; margin-top: .2rem; font-size: 1.45rem; }
+	.tier-card__points { text-align: right; }
+	.tier-card__points strong { display: inline-flex; align-items: center; gap: .4rem; margin-top: .2rem; font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+	.coin { display: inline-grid; place-items: center; width: 1.35rem; height: 1.35rem; border-radius: 50%; background: linear-gradient(145deg, #f8c35a, #e59a1c); color: #fff; font-size: .72rem; font-weight: 800; }
+	.tier-progress { position: relative; z-index: 1; margin-top: 1rem; }
+	.tier-progress__bar { height: 8px; border-radius: 999px; background: rgba(255, 255, 255, .25); overflow: hidden; }
+	.tier-progress__bar span { display: block; height: 100%; border-radius: inherit; background: #fff; }
+	.tier-progress p, .tier-progress__top { margin: .5rem 0 0; font-size: .86rem; }
+	.tier-card__perks { position: relative; z-index: 1; display: flex; flex-wrap: wrap; gap: .4rem; margin: .9rem 0 0; padding: 0; list-style: none; }
+	.tier-card__perks li { display: inline-flex; align-items: center; gap: .3rem; padding: .25rem .6rem; border-radius: 999px; background: rgba(255, 255, 255, .16); font-size: .8rem; font-weight: 700; }
+	.tier-card__review { position: relative; z-index: 1; margin: .75rem 0 0; font-size: .76rem; opacity: .8; }
+	.point-stats { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; margin-top: .9rem; }
+	.point-stats > div { display: grid; gap: .15rem; padding: .85rem 1rem; border: 1px solid #e9e7e1; border-radius: 14px; background: #fff; }
+	.point-stats span { color: var(--aq-muted); font-size: .8rem; }
+	.point-stats strong { font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+	.point-stats small { color: var(--aq-muted); font-size: .74rem; }
+	.point-stats .warn strong { color: #c2410c; }
+	.boost { display: flex; align-items: center; gap: .5rem; margin: .9rem 0 0; padding: .65rem .85rem; border-radius: 12px; background: #fff6e6; color: #8a5a00; font-size: .88rem; font-weight: 700; }
+	.tabs { display: flex; gap: .3rem; margin: 1.3rem 0 .9rem; border-bottom: 1px solid #e9e7e1; }
+	.tabs a { padding: .6rem .9rem; border-bottom: 2px solid transparent; color: var(--aq-muted) !important; font-weight: 700; text-decoration: none; }
+	.tabs a.active { border-color: var(--aq-primary); color: var(--aq-primary-dark) !important; }
+	.tier-list { display: grid; gap: .6rem; margin: 0; padding: 0; list-style: none; }
+	.tier-row { padding: .85rem 1rem; border: 1px solid #e9e7e1; border-left: 4px solid #9fb3ad; border-radius: 14px; background: #fff; }
+	.tier-row--silver { border-left-color: #8a99a8; }
+	.tier-row--gold { border-left-color: #d6a53a; }
+	.tier-row--platinum { border-left-color: #2b373e; }
+	.tier-row.current { background: #f6faf8; box-shadow: 0 4px 14px rgba(30, 40, 35, .06); }
+	.tier-row__head { display: flex; align-items: center; gap: .5rem; }
+	.now { padding: .1rem .45rem; border-radius: 999px; background: var(--aq-primary); color: #fff; font-size: .7rem; font-weight: 800; }
+	.tier-row__need, .tier-row__perks { margin: .3rem 0 0; font-size: .85rem; }
+	.tier-row__need { color: var(--aq-muted); }
+	.rules { margin-top: 1.3rem; }
+	.rules ul { margin: .5rem 0 0; padding-left: 1.1rem; color: #4b5853; font-size: .87rem; line-height: 1.75; }
+	.ledger { display: grid; margin: 0; padding: 0; list-style: none; }
+	.ledger li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .8rem .2rem; border-bottom: 1px solid #efeee9; }
+	.ledger div { display: grid; gap: .15rem; min-width: 0; }
+	.ledger strong { font-size: .92rem; overflow-wrap: anywhere; }
+	.ledger small { color: var(--aq-muted); font-size: .76rem; }
+	.delta { flex: none; font-weight: 800; font-variant-numeric: tabular-nums; }
+	.delta.plus { color: #c77700; }
+	.delta.minus { color: #6b7671; }
+	@media (max-width: 560px) {
+		.tier-card { padding: 1.1rem 1rem 1rem; }
+		.tier-card__name { font-size: 1.25rem; }
+		.tier-card__points strong { font-size: 1.35rem; }
+	}
+</style>

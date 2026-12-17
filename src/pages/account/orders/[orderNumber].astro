@@ -262,6 +262,12 @@ const dollars = (amount: number) => `$${new Intl.NumberFormat('zh-TW').format(am
 					</div>
 				)
 			}
+			{order.pointsRedeemed > 0 && (
+				<div>
+					<dt>點數折抵<small class="discount-code">{order.pointsRedeemed} 點</small></dt>
+					<dd>-{dollars(order.subtotal + order.shippingFee - order.discount - order.total)}</dd>
+				</div>
+			)}
 			<div class="grand">
 				<dt>總計</dt>
 				<dd>{formatTwd(order.total)}</dd>

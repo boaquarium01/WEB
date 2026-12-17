@@ -24,6 +24,8 @@ import { getAddressForUser, type Address } from './address';
 import { getCartItemCount } from './cart';
 import { getShippingFee } from './shipping';
 import { quoteDiscount } from './discounts';
+import { getLoyaltySettings, getMemberTierKey, getPointsBalance, redeemForOrder } from './loyalty';
+import { applyTierShipping, computeEarn, maxRedeemable, pointsToDollars } from './loyalty-rules';
 import { unitPriceForQuantity, type QuantityPriceTier } from './quantity-pricing';
 
 export type ShippingAddressSnapshot = {
@@ -51,6 +53,8 @@ export type PlaceOrderInput = {
 	cartItemIds?: string[];
 	/** 顧客輸入的折扣碼；下單時會重新檢查與計算 */
 	discountCode?: string;
+	/** 要折抵的點數（伺服器會依餘額與上限重新計算，超過時自動調低） */
+	usePoints?: number;
 	/** 超商取貨選好的門市（從 cookie 讀，伺服器端再比對配送方式） */
 	cvsStore?: CvsStore | null;
 	/** 各超商記住的門市；依所選配送方式取對應那間（優先於 cvsStore） */
@@ -159,13 +163,17 @@ export async function placeOrderFromCart(
 	}
 
 	const db = getDb();
+	const loyalty = await getLoyaltySettings();
 
 	return db.transaction(async (tx) => {
-		const [shippingMethod] = await tx.select({ id: shippingMethods.id, name: shippingMethods.name, fee: shippingMethods.fee, freeShippingThreshold: shippingMethods.freeShippingThreshold, logisticsSubType: shippingMethods.logisticsSubType })
+		const [rawShippingMethod] = await tx.select({ id: shippingMethods.id, name: shippingMethods.name, fee: shippingMethods.fee, freeShippingThreshold: shippingMethods.freeShippingThreshold, logisticsSubType: shippingMethods.logisticsSubType })
 			.from(shippingMethods)
 			.where(and(eq(shippingMethods.id, shippingMethodId), eq(shippingMethods.isActive, true)))
 			.limit(1);
-		if (!shippingMethod) throw new Error('所選配送方式目前無法使用，請重新選擇');
+		if (!rawShippingMethod) throw new Error('所選配送方式目前無法使用，請重新選擇');
+		// 會員等級免運（白金一律免運、金鑽滿額免運）
+		const memberTier = loyalty.enabled ? await getMemberTierKey(userId, tx) : 'NORMAL';
+		const shippingMethod = applyTierShipping(loyalty, memberTier, rawShippingMethod);
 		const cvsStore = isCvsSubType(shippingMethod.logisticsSubType)
 			? input.cvsStores?.[shippingMethod.logisticsSubType] ?? input.cvsStore ?? null
 			: null;
@@ -300,7 +308,21 @@ export async function placeOrderFromCart(
 			: null;
 		const shippingFee = quote ? quote.shippingFee : getShippingFee(shippingMethod, subtotal);
 		const discount = quote?.discount ?? 0;
-		const total = subtotal + shippingFee - discount;
+		const goodsDiscount = quote?.goodsDiscount ?? 0;
+		// 點數折抵：只能折商品金額，以折抵單位為單位
+		const wantPoints = loyalty.enabled ? Math.max(0, Math.floor(Number(input.usePoints) || 0)) : 0;
+		const pointsRedeemed = wantPoints > 0
+			? Math.min(Math.floor(wantPoints / loyalty.redeemUnit) * loyalty.redeemUnit, maxRedeemable(loyalty, await getPointsBalance(userId, tx), subtotal - goodsDiscount))
+			: 0;
+		const pointsDiscount = pointsToDollars(loyalty, pointsRedeemed);
+		const pointsToEarn = computeEarn(loyalty, {
+			tier: memberTier,
+			at: new Date(),
+			lines: prepared.map((line) => ({ productId: line.productId, category: line.productType, lineSubtotal: line.lineSubtotal })),
+			goodsDiscount,
+			pointsDiscount,
+		}).points;
+		const total = subtotal + shippingFee - discount - pointsDiscount;
 		if (total < 0) {
 			throw new Error('訂單金額無效');
 		}
@@ -328,12 +350,16 @@ export async function placeOrderFromCart(
 				note,
 				discountCodeId: quote?.codeId ?? null,
 				discountCode: quote?.code ?? null,
+				pointsRedeemed,
+				pointsToEarn,
+				pointsStatus: pointsToEarn > 0 ? 'PENDING' : 'NONE',
 			})
 			.returning();
 
 		if (!order) {
 			throw new Error('無法建立訂單');
 		}
+		if (pointsRedeemed > 0) await redeemForOrder(tx, { userId, orderId: order.id, orderNumber: order.orderNumber, points: pointsRedeemed });
 		await tx.insert(orderStatusHistory).values({
 			orderId: order.id,
 			status: order.status,
