@@ -2011,7 +2011,9 @@ const MAP_EMBED_URL =
   }
 
   /* 促銷入口本身已有下方留白，不重複加，卡片上下距離才會相同 */
-  .home-below-hero #home-promo-links + #hero-spotlight.home-section {
+  /* 促銷分頁全部關閉時，強檔推薦直接接在主圖下方 */
+  .home-below-hero #home-promo-links + #hero-spotlight.home-section,
+  .home-below-hero > #hero-spotlight.home-section:first-child {
     padding-top: 0;
   }
 
