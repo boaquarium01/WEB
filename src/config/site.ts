@@ -2,8 +2,8 @@
 export const SITE_TITLE =
   '水博館水族｜中壢水族館－魚缸、魚缸保養、水族器材、淡水魚';
 
-/** 內頁標題後綴：店名＋最常被搜尋的「中壢水族館」 */
-export const SITE_TITLE_SHORT = '中壢水族館 水博館水族';
+/** 內頁標題後綴：店名（主要店名一律用「水博館水族」） */
+export const SITE_TITLE_SHORT = '水博館水族';
 
 /** 內頁標題：自動加上店名；已經手動寫了店名就不重複 */
 export const pageTitle = (title: string): string => (title.includes('水博館') ? title : `${title}｜${SITE_TITLE_SHORT}`);

@@ -54,6 +54,27 @@ const images = [...new Set([
 	...specificationImages,
 	...(!product.imageUrl && !product.galleryUrls.length && !specificationImages.length && defaultSku?.imageUrl ? [defaultSku.imageUrl] : []),
 ])];
+/** 商品結構化資料：Google 可在搜尋結果顯示價格、是否有貨與圖片（價格洽詢的商品不提供價格） */
+const productUrl = new URL(`/product/${encodeURIComponent(product.slug)}`, Astro.url.origin).href;
+const productJsonLd = {
+	'@context': 'https://schema.org',
+	'@type': 'Product',
+	name: product.name,
+	url: productUrl,
+	image: images.slice(0, 6).map((url) => new URL(url, Astro.url.origin).href),
+	description: productSeoDescription(product),
+	sku: product.slug,
+	...(product.categoryLabel ? { category: product.categoryLabel } : {}),
+	...(minimumPrice > 0 ? { offers: {
+		'@type': minimumPrice === maximumPrice ? 'Offer' : 'AggregateOffer',
+		priceCurrency: 'TWD',
+		...(minimumPrice === maximumPrice ? { price: minimumPrice } : { lowPrice: minimumPrice, highPrice: maximumPrice, offerCount: displayPrices.length }),
+		// 有上架的商品一律標「有貨」（活體與器材可調貨，不依庫存數字）
+		availability: 'https://schema.org/InStock',
+		url: productUrl,
+		seller: { '@type': 'Organization', name: '水博館水族' },
+	} } : {}),
+};
 ---
 
 <SiteLayout
@@ -225,6 +246,7 @@ const images = [...new Set([
 		</button>
 	</div>
 
+<script type="application/ld+json" set:html={JSON.stringify(productJsonLd)} />
 </SiteLayout>
 
 <style>

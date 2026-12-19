@@ -55,10 +55,11 @@ const storeJsonLd = currentPath === '/' ? {
 	'@context': 'https://schema.org',
 	'@type': 'PetStore',
 	name: '水博館水族',
+	alternateName: ['水博館', 'BoAquarium'],
 	url: Astro.url.origin + '/',
 	image: new URL('/og-store.jpg', Astro.url.origin).href,
 	logo: new URL('/web-app-manifest-512x512.png', Astro.url.origin).href,
-	description: '專注淡水魚水族販售，提供水族系統規劃、魚隻健檢、魚缸保養與水族器材銷售。',
+	description: defaultDescription,
 	telephone: '+886-3-402-8721',
 	address: {
 		'@type': 'PostalAddress',
@@ -69,8 +70,8 @@ const storeJsonLd = currentPath === '/' ? {
 		addressCountry: 'TW',
 	},
 	geo: { '@type': 'GeoCoordinates', latitude: 24.96315, longitude: 121.20608 },
-	areaServed: { '@type': 'AdministrativeArea', name: '桃園市' },
-	knowsAbout: ['淡水魚', '水草造景', '魚缸', '魚缸保養', '水族器材'],
+	areaServed: [{ '@type': 'City', name: '桃園市' }, { '@type': 'Place', name: '中壢區' }],
+	knowsAbout: ['觀賞魚', '淡水魚', '水草造景', '魚缸訂製', '魚缸保養', '水族器材', '線上買魚'],
 	openingHoursSpecification: [{
 		'@type': 'OpeningHoursSpecification',
 		dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
