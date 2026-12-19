@@ -7,6 +7,7 @@ import { getCartItemCount } from '../lib/services/cart';
 import { formatPrice, listCatalogProducts } from '../lib/services/catalog';
 import { getVisiblePromoTabs } from '../lib/promoTabs';
 import { getActiveHeroSlides, heroImageUrl } from '../lib/services/hero-slides';
+import { getShippingSummary } from '../lib/services/shipping-summary';
 import { getHomeReviews, relativeReviewTime, reviewSegments } from '../lib/services/home-reviews';
 
 export const prerender = false;
@@ -52,8 +53,9 @@ const [heroSpotlightProducts, categories] = await Promise.all([
 
 /** 僅顯示 Sanity「首頁熱銷」已勾選之商品；未勾選任何筆時本區塊不顯示。 */
 /** 勿因「主打」重複排除：同商品可同時在主打與熱銷，否則同時勾熱銷與主打的商品會從熱銷區被排除而看起來像沒顯示。 */
-/** 首頁最多顯示 8 筆熱銷；順序由後台「首頁陳列」頁調整（featuredSortOrder） */
-const HOME_FEATURED_LIMIT = 8;
+/** 熱銷：後台勾選的排前面（順序由「首頁陳列」調整），排除已在強檔出現的；不足 10 筆時用最新上架、有價格有圖的商品補到 12 筆 */
+const HOME_FEATURED_LIMIT = 12;
+const HOME_FEATURED_MIN = 10;
 const featuredProducts = (await getFeaturedProducts(HOME_FEATURED_LIMIT)).slice(0, HOME_FEATURED_LIMIT);
 
 /** 價格來自資料庫（與商品列表一致）；查不到時顯示「價格洽詢」 */
@@ -61,9 +63,11 @@ const featuredProducts = (await getFeaturedProducts(HOME_FEATURED_LIMIT)).slice(
 const shortPrices = new Map<string, string>();
 /** 去掉貼上品名時帶入的隱形字元（畫面會出現方框） */
 const cleanName = (name: string) => name.replace(/[\uFFFC\u200B-\u200D\uFEFF]/g, '').trim();
+let catalogForFill: Awaited<ReturnType<typeof listCatalogProducts>> = [];
 if (featuredProducts.length > 0 || heroSpotlightProducts.length > 0) {
   try {
-    for (const item of await listCatalogProducts()) {
+    catalogForFill = await listCatalogProducts();
+    for (const item of catalogForFill) {
       const min = item.priceMin ?? (item.sellingPrice > 0 ? item.sellingPrice : null);
       const max = item.priceMax ?? min;
       shortPrices.set(item.slug, min === null ? '價格洽詢' : max !== null && max !== min ? `${formatPrice(min)} 起` : formatPrice(min));
@@ -80,7 +84,27 @@ const toHomeCard = (p: (typeof featuredProducts)[number]) => ({
   priceLabel: shortPrices.get(p.slug) ?? null
 });
 const heroSpotlightItems = heroSpotlightProducts.map(toHomeCard);
-const featuredItems = featuredProducts.map(toHomeCard);
+const spotlightSlugs = new Set(heroSpotlightItems.map((item) => item.slug));
+const featuredItems = featuredProducts.map(toHomeCard).filter((item) => !spotlightSlugs.has(item.slug));
+if (featuredItems.length > 0 && featuredItems.length < HOME_FEATURED_MIN) {
+  const used = new Set([...spotlightSlugs, ...featuredItems.map((item) => item.slug)]);
+  const fill = catalogForFill
+    .filter((item) => !used.has(item.slug) && item.imageUrl && (item.priceMin ?? item.sellingPrice) > 0)
+    .sort((a, b) => (Date.parse(b.createdAt ?? '') || 0) - (Date.parse(a.createdAt ?? '') || 0));
+  for (const item of fill.slice(0, HOME_FEATURED_LIMIT - featuredItems.length)) {
+    featuredItems.push({ slug: item.slug, name: cleanName(item.name), imageUrl: item.imageUrl, priceLabel: shortPrices.get(item.slug) ?? null });
+  }
+}
+/** 服務保障列：免運門檻跟著後台「運費設定」（取宅配與超商較低者） */
+const shipping = await getShippingSummary();
+const freeFrom = [shipping.home.free, shipping.cvs?.free ?? null].filter((n): n is number => typeof n === 'number' && n > 0);
+const freeShippingText = freeFrom.length ? `滿 ${Math.min(...freeFrom).toLocaleString('zh-TW')} 免運` : '全台宅配';
+const trustItems = [
+  { icon: 'fa-solid fa-shield-heart', title: '活體到貨保證', text: '到貨有問題可處理', href: '/shopping-guide' },
+  { icon: 'fa-solid fa-truck-fast', title: freeShippingText, text: '全台宅配寄送', href: '/shopping-guide' },
+  { icon: 'fa-brands fa-line', title: 'LINE 專人諮詢', text: '設缸養魚都能問', href: 'https://lin.ee/nG8kcR2', external: true },
+  { icon: 'fa-solid fa-store', title: '桃園中壢實體店', text: '歡迎來店看魚', href: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('水博館水族 桃園市中壢區環西路二段69號'), external: true },
+];
 /** 縮短 CDN 快取，避免首頁熱銷／主打與 Sanity 後台改動長時間不一致 */
 Astro.response.headers.set(
   'Cache-Control',
@@ -244,7 +268,16 @@ const MAP_EMBED_URL =
         </div>
       </section>
 
+
       <div class="home-below-hero">
+      <nav class="home-trust wrap" aria-label="購物保障">
+        {trustItems.map((item) => (
+          <a class="home-trust__item" href={item.href} target={item.external ? '_blank' : undefined} rel={item.external ? 'noreferrer' : undefined}>
+            <span class="home-trust__icon" aria-hidden="true"><i class={item.icon}></i></span>
+            <span class="home-trust__text"><strong>{item.title}</strong><small>{item.text}</small></span>
+          </a>
+        ))}
+      </nav>
       {promoTabs.length > 0 && (
       <section id="home-promo-links" class="wrap section hero-tight-promo pb-5" aria-label="促銷分頁導覽">
         <div class="home-promo-links-grid mx-auto grid max-w-5xl grid-cols-2 gap-3 sm:grid-cols-3" data-count={promoTabs.length}>
@@ -3038,4 +3071,27 @@ const MAP_EMBED_URL =
       text-wrap: pretty;
     }
   }
+  /* 保障列放在米色區塊最上方：由區塊留內距，邊距才不會穿出去造成別色縫隙 */
+  .home-below-hero:has(> .home-trust) { padding-top: 1rem; }
+  @media (max-width: 760px) { .home-below-hero:has(> .home-trust) { padding-top: .85rem; } }
+  /* 服務保障列：沿用商品卡片的圓角、陰影與左右留白，圖示統一用品牌青綠 */
+  .home-trust { box-sizing: border-box; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: auto; margin: 0 auto; padding: .3rem; border-radius: 12px; background: #fff; box-shadow: 0 2px 8px rgba(26, 34, 33, .08); }
+  .home-trust__item { position: relative; display: flex; align-items: center; gap: .6rem; min-width: 0; padding: .7rem .8rem; border-radius: 10px; color: var(--aq-ink); text-decoration: none; transition: background-color .15s ease; }
+  .home-trust__item + .home-trust__item::before { content: ''; position: absolute; left: 0; top: 24%; bottom: 24%; width: 1px; background: var(--aq-line, #e6ece9); }
+  .home-trust__item:hover { background: #f3f8f6; }
+  .home-trust__icon { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #e9f4f0; color: var(--aq-primary); font-size: .95rem; }
+  .home-trust__text { display: grid; gap: .1rem; min-width: 0; }
+  .home-trust__text strong { overflow: hidden; font-size: .9rem; font-weight: 800; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+  .home-trust__text small { overflow: hidden; color: var(--aq-muted); font-size: .74rem; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+  @media (max-width: 760px) {
+    .home-trust { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0 16px; padding: .2rem; }
+    .home-trust__item { gap: .45rem; padding: .55rem .55rem; }
+    .home-trust__item + .home-trust__item::before { display: none; }
+    .home-trust__item:nth-child(even)::after { content: ''; position: absolute; left: 0; top: 22%; bottom: 22%; width: 1px; background: var(--aq-line, #e6ece9); }
+    .home-trust__item:nth-child(n+3)::before { display: block !important; content: ''; position: absolute; left: 10%; right: 10%; top: 0; height: 1px; background: var(--aq-line, #e6ece9); }
+    .home-trust__icon { width: 28px; height: 28px; font-size: .8rem; }
+    .home-trust__text strong { font-size: .82rem; }
+    .home-trust__text small { font-size: .68rem; }
+  }
+  @media (prefers-reduced-motion: reduce) { .home-trust__item { transition: none; } }
 </style>
