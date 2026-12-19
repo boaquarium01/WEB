@@ -4,7 +4,7 @@
  */
 import { eq } from 'drizzle-orm';
 import { getDb } from '../db/client';
-import { storeSettings } from '../db/schema';
+import { discountCodes, storeSettings } from '../db/schema';
 
 export type AnnouncementItem = {
 	/** 醒目小標籤，例如「限時優惠」；留空就不顯示 */
@@ -54,11 +54,36 @@ function normalize(raw: unknown): AnnouncementBar {
 	};
 }
 
+/**
+ * 公告提到折扣碼時，金額跟著後台「折扣碼」設定：「滿 $600」換成最低消費、「現折 $100」換成折扣金額。
+ * 避免公告手打的數字和實際結帳門檻不一致。
+ */
+async function syncDiscountNumbers(bar: AnnouncementBar): Promise<AnnouncementBar> {
+	if (!bar.items.some((item) => /[A-Z0-9]{3,}/.test(item.text))) return bar;
+	const codes = await getDb().select({ code: discountCodes.code, type: discountCodes.type, value: discountCodes.value, minSubtotal: discountCodes.minSubtotal })
+		.from(discountCodes).where(eq(discountCodes.isActive, true));
+	if (!codes.length) return bar;
+	const money = (n: number) => `$${n.toLocaleString('zh-TW')}`;
+	return {
+		...bar,
+		items: bar.items.map((item) => {
+			const hit = codes.find((c) => new RegExp(`(^|[^A-Z0-9])${c.code}(?![A-Z0-9])`).test(item.text.toUpperCase()));
+			if (!hit) return item;
+			let text = item.text;
+			if (hit.minSubtotal > 0) text = text.replace(/滿\s*(?:NT)?\$?\s*[\d,]+(?:\s*元)?/, () => `滿 ${money(hit.minSubtotal)}`);
+			if (hit.type === 'AMOUNT' && hit.value > 0) text = text.replace(/(現折|折抵)\s*(?:NT)?\$?\s*[\d,]+(?:\s*元)?/, (_m, verb: string) => `${verb} ${money(hit.value)}`);
+			return { ...item, text };
+		}),
+	};
+}
+
+
 export async function getAnnouncementBar(): Promise<AnnouncementBar> {
 	if (cache && Date.now() - cache.at < CACHE_MS) return cache.value;
 	try {
 		const [row] = await getDb().select({ value: storeSettings.value }).from(storeSettings).where(eq(storeSettings.key, KEY)).limit(1);
-		const value = row ? normalize(row.value) : DEFAULT_ANNOUNCEMENT;
+		let value = row ? normalize(row.value) : DEFAULT_ANNOUNCEMENT;
+		try { value = await syncDiscountNumbers(value); } catch (error) { console.error('[announcement] discount sync failed', error); }
 		cache = { at: Date.now(), value };
 		return value;
 	} catch (error) {
