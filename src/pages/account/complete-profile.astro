@@ -1,6 +1,10 @@
 ---
 import AccountLayout from '../../layouts/AccountLayout.astro';
+import EmailField from '../../components/EmailField.astro';
 import { getCustomerByUserId } from '../../lib/services/customer';
+import { getDb } from '../../lib/db/client';
+import { account } from '../../lib/db/schema';
+import { eq } from 'drizzle-orm';
 import { safeLocalRedirect } from '../../lib/auth/policies.js';
 import { birthdayMax, formatBirthday } from '../../lib/services/birthday';
 export const prerender = false;
@@ -8,86 +12,240 @@ const user = Astro.locals.user!;
 const customer = await getCustomerByUserId(user.id);
 const needsTerms = !customer?.termsAcceptedAt;
 const safeNext = safeLocalRedirect(Astro.url.searchParams.get('next'), Astro.url.origin);
-if (customer?.onboardingCompleted) return Astro.redirect(safeNext);
+// ?preview=line|email|google：已完成資料的帳號也能預覽畫面（不能送出）
+const preview = ['line', 'email', 'google'].includes(Astro.url.searchParams.get('preview') ?? '') ? Astro.url.searchParams.get('preview') : null;
+if (customer?.onboardingCompleted && !preview) return Astro.redirect(safeNext);
+const isLine = preview ? preview === 'line' : user.email.endsWith('@line-user.invalid');
+// 第一步顯示實際的註冊方式：LINE／Google 登入，或 Email 建立帳號
+const providers = preview ? [] : await getDb().select({ id: account.providerId }).from(account).where(eq(account.userId, user.id)).then((rows) => rows.map((row) => row.id)).catch(() => []);
+const stepOne = isLine ? 'LINE 登入' : preview === 'google' || providers.includes('google') ? 'Google 登入' : 'Email 註冊';
 ---
-<AccountLayout title="完成會員資料｜水博館水族">
+<AccountLayout title="完成會員資料｜水博館水族" focus>
 	<div class="cp-head">
-		<span class="cp-step">最後一步</span>
+		<ol class="cp-steps" aria-label="註冊進度">
+			<li class="done"><i class="fa-solid fa-check" aria-hidden="true"></i>{stepOne}</li>
+			<li class="line" aria-hidden="true"></li>
+			<li class="now" aria-current="step"><span>2</span>填寫資料</li>
+		</ol>
 		<h1>完成會員資料</h1>
-		<p class="lead">填好聯絡方式，訂單與出貨通知才能順利送達。</p>
+		<p class="lead">訂單與出貨通知會用這些資料聯絡你。</p>
 	</div>
-	<form id="complete-form" class="form cp-form" data-next={safeNext} novalidate>
+	<form id="complete-form" class="form cp-form" data-next={safeNext} data-preview={preview ? '1' : undefined} novalidate>
 		<fieldset class="cp-group">
-			<legend><i class="fa-solid fa-user" aria-hidden="true"></i>聯絡資料<span class="req">必填</span></legend>
-			<label>姓名<input name="displayName" required autocomplete="name" value={customer?.displayName || user.name} /></label>
-			<label>手機<input name="phone" required autocomplete="tel" inputmode="tel" maxlength="12" placeholder="0912345678" value={customer?.phone || ''} /></label>
-		</fieldset>
-
-		<fieldset class="cp-group">
-			<legend><i class="fa-solid fa-sliders" aria-hidden="true"></i>其他資料<span class="opt">選填</span></legend>
-			{customer?.birthday ? (
-				<div class="cp-locked"><span>生日</span><p><i class="fa-solid fa-cake-candles" aria-hidden="true"></i>{formatBirthday(customer.birthday)}<i class="fa-solid fa-lock lock" aria-label="已鎖定"></i></p></div>
-			) : (
-				<label>生日
-					<input name="birthday" type="date" min="1900-01-01" max={birthdayMax()} />
-					<small class="hint"><i class="fa-solid fa-circle-info" aria-hidden="true"></i>儲存後無法自行修改，請確認正確。</small>
-				</label>
+			<legend class="sr-only">聯絡資料（必填）</legend>
+			<div class="cp-field">
+				<label for="cp-name" class="cp-label">姓名</label>
+				<div class="cp-input"><i class="fa-regular fa-user" aria-hidden="true"></i><input id="cp-name" name="displayName" required autocomplete="name" enterkeyhint="next" maxlength="40" value={customer?.displayName || user.name} /><i class="fa-solid fa-circle-check ok" aria-hidden="true"></i></div>
+				<p class="cp-msg" data-msg="displayName"></p>
+			</div>
+			<div class="cp-field">
+				<label for="cp-phone" class="cp-label">手機</label>
+				<div class="cp-input"><i class="fa-solid fa-mobile-screen" aria-hidden="true"></i><input id="cp-phone" name="phone" type="tel" required autocomplete="tel" inputmode="numeric" enterkeyhint="next" maxlength="10" placeholder="0912345678" value={customer?.phone || ''} /><i class="fa-solid fa-circle-check ok" aria-hidden="true"></i></div>
+				<p class="cp-msg" data-msg="phone"></p>
+			</div>
+			{isLine && (
+				<div class="cp-field cp-email">
+					<EmailField id="cp-contact-email" name="contactEmail" label="聯絡 Email" placeholder="例如 name@gmail.com" />
+					<p class="cp-msg" data-msg="contactEmail" data-default="LINE 沒有提供 Email，訂單通知會寄到這裡">LINE 沒有提供 Email，訂單通知會寄到這裡</p>
+				</div>
 			)}
-			<label>轉帳帳號末五碼
-				<input name="bankAccountLastFive" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="例如 12345" autocomplete="off" value={customer?.bankAccountLastFive || ''} />
-				<small class="hint"><i class="fa-solid fa-circle-info" aria-hidden="true"></i>下單後自動帶入，方便我們核對轉帳。</small>
-			</label>
-			<label>聯絡 Email<input name="contactEmail" type="email" autocomplete="email" placeholder="name@example.com" value={customer?.contactEmail || ''} /></label>
 		</fieldset>
 
-		{needsTerms && <label class="terms"><input type="checkbox" name="acceptedTerms" required /><span>我已閱讀並同意<a href="/shopping-guide" target="_blank" rel="noreferrer">服務條款</a>與<a href="/privacy" target="_blank" rel="noreferrer">隱私權政策</a></span></label>}
-		<p id="complete-status" class="cp-error" role="alert" hidden></p>
-		<button type="submit" class="cp-submit">儲存並繼續<i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
+		<fieldset class="cp-more">
+			<legend><i class="fa-solid fa-gift" aria-hidden="true"></i>多填一點，購物更方便<span class="opt">選填</span></legend>
+			{!isLine && (
+				<div class="cp-field">
+					<label for="cp-email" class="cp-label">聯絡 Email</label>
+					<div class="cp-input"><i class="fa-regular fa-envelope" aria-hidden="true"></i><input id="cp-email" name="contactEmail" type="email" autocomplete="email" inputmode="email" placeholder="不填就寄到登入 Email" value={customer?.contactEmail || ''} /></div>
+					<p class="cp-msg" data-msg="contactEmail"></p>
+				</div>
+			)}
+			<div class="cp-pair">
+				{customer?.birthday ? (
+					<div class="cp-field">
+						<span class="cp-label">生日<i class="fa-solid fa-lock lock" aria-label="已鎖定"></i></span>
+						<p class="cp-locked"><i class="fa-solid fa-cake-candles" aria-hidden="true"></i>{formatBirthday(customer.birthday)}</p>
+					</div>
+				) : (
+					<div class="cp-field">
+						<label for="cp-birthday" class="cp-label">生日<small class="perk">會員活動用</small></label>
+						<div class="cp-input cp-input--plain"><input id="cp-birthday" name="birthday" type="date" min="1900-01-01" max={birthdayMax()} /></div>
+					</div>
+				)}
+				<div class="cp-field">
+					<label for="cp-last5" class="cp-label">轉帳末五碼<small class="perk">免每次輸入</small></label>
+					<div class="cp-input cp-input--plain"><input id="cp-last5" name="bankAccountLastFive" inputmode="numeric" maxlength="5" placeholder="12345" autocomplete="off" enterkeyhint="done" value={customer?.bankAccountLastFive || ''} /></div>
+				</div>
+			</div>
+			<p class="cp-msg" data-msg="bankAccountLastFive" data-default={`${customer?.birthday ? '' : '生日存了就不能自己改。'}末五碼下單時自動帶入。`}>{customer?.birthday ? '' : '生日存了就不能自己改。'}末五碼下單時自動帶入。</p>
+		</fieldset>
+
+		<div class="cp-foot">
+			{needsTerms && <label class="terms"><input type="checkbox" name="acceptedTerms" required /><span>我已閱讀並同意<a href="/shopping-guide" target="_blank" rel="noreferrer">服務條款</a>與<a href="/privacy" target="_blank" rel="noreferrer">隱私權政策</a></span></label>}
+			<p id="complete-status" class="cp-error" role="alert" hidden></p>
+			<button type="submit" class="cp-submit"><span class="cp-submit__text">儲存並繼續</span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
+		</div>
 	</form>
 </AccountLayout>
 <script>
 	const form = document.getElementById('complete-form') as HTMLFormElement | null;
 	const status = document.getElementById('complete-status');
 	const safeNext = form?.dataset.next || '/account';
-	const showError = (text: string) => { if (status) { status.textContent = text; status.hidden = false; } };
+	const button = form?.querySelector<HTMLButtonElement>('.cp-submit');
+	const buttonText = form?.querySelector<HTMLElement>('.cp-submit__text');
+	const field = (name: string) => form?.querySelector<HTMLInputElement>(`[name="${name}"]`) ?? null;
+	const showError = (text: string) => { if (status) { status.textContent = text; status.hidden = !text; } };
+	const touched = new Set<string>();
+
+	/** 每一欄的檢查：回傳錯誤訊息，沒問題回傳空字串 */
+	const checks: Record<string, (value: string) => string> = {
+		displayName: (v) => (v.trim() ? '' : '請填寫姓名'),
+		phone: (v) => (!v ? '請填寫手機' : /^09\d{8}$/.test(v) ? '' : '手機請輸入 09 開頭的 10 碼數字'),
+		contactEmail: (v) => {
+			const required = field('contactEmail')?.required;
+			if (!v.trim()) return required ? '請填寫聯絡 Email' : '';
+			return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim()) ? '' : 'Email 格式不正確';
+		},
+		bankAccountLastFive: (v) => (!v || /^\d{5}$/.test(v) ? '' : '末五碼請輸入 5 位數字'),
+	};
+
+	function validate(name: string, show: boolean): boolean {
+		const input = field(name);
+		if (!input) return true;
+		const error = checks[name]!(input.value);
+		const wrap = input.closest('.cp-field') ?? input.closest('.cp-more');
+		const msg = form?.querySelector<HTMLElement>(`[data-msg="${name}"]`);
+		const visible = show && Boolean(error);
+		input.setAttribute('aria-invalid', visible ? 'true' : 'false');
+		wrap?.classList.toggle('is-error', visible);
+		wrap?.classList.toggle('is-ok', !error && Boolean(input.value.trim()));
+		if (msg) { msg.textContent = visible ? error : msg.dataset.default ?? ''; msg.classList.toggle('is-error', visible); }
+		return !error;
+	}
+
+	/** 儲存鈕提示還差幾項必填 */
+	function refreshButton() {
+		if (!form || !buttonText) return;
+		const missing = Object.keys(checks).filter((name) => field(name)?.required && !validate(name, touched.has(name))).length
+			+ (form.querySelector<HTMLInputElement>('[name="acceptedTerms"]')?.checked === false ? 1 : 0);
+		buttonText.textContent = missing ? `還差 ${missing} 項必填` : '儲存並繼續';
+		button?.classList.toggle('is-ready', !missing);
+	}
+
+	// 手機、末五碼只留數字（貼上 0912-345-678 也會自動整理）
+	for (const name of ['phone', 'bankAccountLastFive']) {
+		field(name)?.addEventListener('input', (event) => {
+			const input = event.currentTarget as HTMLInputElement;
+			const digits = input.value.replace(/\D/g, '').slice(0, input.maxLength > 0 ? input.maxLength : undefined);
+			if (digits !== input.value) input.value = digits;
+		});
+	}
+	for (const name of Object.keys(checks)) {
+		const input = field(name);
+		input?.addEventListener('blur', () => { if (input.value) touched.add(name); validate(name, touched.has(name)); refreshButton(); });
+		input?.addEventListener('input', () => { validate(name, touched.has(name)); refreshButton(); });
+	}
+	form?.addEventListener('change', refreshButton);
+	// 鍵盤的「下一步」跳到下一個空欄
+	form?.addEventListener('keydown', (event) => {
+		const target = event.target as HTMLInputElement;
+		if (event.key !== 'Enter' || target.tagName !== 'INPUT' || target.type === 'checkbox') return;
+		const inputs = [...form.querySelectorAll<HTMLInputElement>('input:not([type=checkbox]):not([disabled])')];
+		const next = inputs.slice(inputs.indexOf(target) + 1).find((i) => !i.value);
+		if (next) { event.preventDefault(); next.focus(); }
+	});
+	refreshButton();
+
 	form?.addEventListener('submit', async (event) => {
 		event.preventDefault();
-		if (!form.reportValidity()) return;
+		showError('');
+		Object.keys(checks).forEach((name) => touched.add(name));
+		const bad = Object.keys(checks).filter((name) => !validate(name, true));
+		refreshButton();
+		if (bad.length) { field(bad[0]!)?.focus(); return; }
+		const terms = form.querySelector<HTMLInputElement>('[name="acceptedTerms"]');
+		if (terms && !terms.checked) { showError('請先勾選同意服務條款與隱私權政策'); terms.focus(); return; }
+		if (form.dataset.preview) { showError('這是預覽畫面，不會儲存'); return; }
 		const data = new FormData(form);
-		const lastFive = String(data.get('bankAccountLastFive') ?? '').trim();
-		if (lastFive && !/^\d{5}$/.test(lastFive)) { showError('轉帳帳號末五碼請輸入 5 位數字'); return; }
-		const button = form.querySelector<HTMLButtonElement>('.cp-submit');
-		if (button) button.disabled = true;
-		const response = await fetch('/api/account/profile', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ displayName: data.get('displayName'), phone: data.get('phone'), contactEmail: data.get('contactEmail'), birthday: data.get('birthday') || undefined, bankAccountLastFive: lastFive, acceptedTerms: data.get('acceptedTerms') === 'on', completeOnboarding: true }) });
-		if (!response.ok) {
-			const result = await response.json().catch(() => ({}));
-			showError(result.error || '儲存失敗，請再試一次。');
-			if (button) button.disabled = false;
+		if (button) { button.disabled = true; button.classList.add('is-loading'); }
+		if (buttonText) buttonText.textContent = '儲存中…';
+		const response = await fetch('/api/account/profile', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ displayName: data.get('displayName'), phone: data.get('phone'), contactEmail: data.get('contactEmail'), birthday: data.get('birthday') || undefined, bankAccountLastFive: String(data.get('bankAccountLastFive') ?? '').trim(), acceptedTerms: data.get('acceptedTerms') === 'on', completeOnboarding: true }) }).catch(() => null);
+		if (!response?.ok) {
+			const result = await response?.json().catch(() => ({})) ?? {};
+			showError(result.error || '儲存失敗，請檢查網路後再試一次。');
+			if (button) { button.disabled = false; button.classList.remove('is-loading'); }
+			refreshButton();
 			return;
 		}
+		if (buttonText) buttonText.textContent = '完成！';
 		window.location.assign(safeNext);
 	});
 </script>
 <style>
-	.cp-head { margin-bottom: .4rem; }
-	.cp-step { display: inline-block; margin-bottom: .5rem; padding: .2rem .65rem; border-radius: 999px; background: #e9f4f0; color: var(--aq-primary-dark); font-size: .75rem; font-weight: 800; }
-	.cp-head .lead { margin-bottom: .6rem; }
-	.cp-form { gap: .9rem; }
-	.cp-group { display: grid; gap: .85rem; min-width: 0; margin: 0; padding: 1rem; border: 1px solid #e6ebe8; border-radius: 16px; background: #fbfcfb; }
-	.cp-group legend { display: flex; align-items: center; gap: .45rem; padding: 0 .35rem; color: var(--aq-ink); font-size: .92rem; font-weight: 800; }
-	.cp-group legend i { color: var(--aq-primary); font-size: .85rem; }
-	.cp-group legend .req, .cp-group legend .opt { padding: .1rem .5rem; border-radius: 999px; font-size: .7rem; font-weight: 750; }
-	.cp-group legend .req { background: #fff1e6; color: #b4500e; }
-	.cp-group legend .opt { background: #eef2f0; color: #6b7a75; }
-	.hint { display: flex; align-items: flex-start; gap: .35rem; color: var(--aq-muted); font-size: .78rem; font-weight: 400; line-height: 1.5; }
-	.hint i { margin-top: .2rem; font-size: .72rem; }
-	.cp-locked { display: grid; gap: .42rem; color: #3d4945; font-size: .9rem; font-weight: 650; }
-	.cp-locked p { display: flex; align-items: center; gap: .5rem; margin: 0; padding: .7rem .85rem; border: 1px dashed #d6dfda; border-radius: 12px; background: #fff; font-weight: 600; }
-	.cp-locked .lock { margin-left: auto; color: var(--aq-muted); font-size: .8rem; }
-	.terms { display: flex !important; align-items: flex-start; gap: .55rem; font-weight: 500 !important; line-height: 1.5; }
-	.terms input { flex: none; width: 1.1rem; height: 1.1rem; margin-top: .15rem; accent-color: var(--aq-primary); }
-	.cp-error { margin: 0; padding: .65rem .85rem; border: 1px solid #f3ceca; border-radius: 12px; background: #fff4f2; color: #a63228; font-size: .88rem; }
-	.cp-submit { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; width: 100%; min-height: 50px !important; font-size: 1rem; }
-	.cp-submit:disabled { opacity: .7; cursor: wait; }
-	@media (max-width: 560px) { .cp-group { padding: .85rem; } }
+	.cp-head { margin-bottom: .2rem; }
+	.cp-steps { display: flex; align-items: center; gap: .35rem; margin: 0 0 .55rem; padding: 0; list-style: none; font-size: .74rem; font-weight: 750; line-height: 1; }
+	.cp-steps li { display: inline-flex; align-items: center; gap: .35rem; height: 26px; margin: 0; padding: 0 .65rem 0 .3rem; border-radius: 999px; }
+	.cp-steps li::before, .cp-steps li::marker { content: none; }
+	.cp-steps .line { flex: none; width: 16px; height: 2px; padding: 0; border-radius: 2px; background: #cfe3da; }
+	.cp-steps i, .cp-steps span { display: grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 50%; font-size: .62rem; font-style: normal; }
+	.cp-steps .done { background: #f2f6f4; color: #5f7a71; }
+	.cp-steps .done i { background: #dff0e8; color: var(--aq-primary); }
+	.cp-steps .now { background: #e9f4f0; color: var(--aq-primary-dark); }
+	.cp-steps .now span { background: var(--aq-primary); color: #fff; }
+	.cp-head h1 { margin: 0 0 .2rem; font-size: clamp(1.35rem, 5vw, 1.7rem); }
+	.cp-head .lead { margin: 0 0 .5rem; font-size: .9rem; }
+
+	.cp-form { gap: .75rem; max-width: 520px; }
+	.cp-group { display: grid; gap: .55rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+	.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+	/* 欄位：標題一列（文字＋標籤同一行、底部對齊），輸入框，下方訊息 */
+	.cp-field { display: grid; gap: .32rem; min-width: 0; }
+	.cp-label { display: flex !important; grid-template-columns: none !important; align-items: center; gap: .35rem; min-height: 1.25rem; margin: 0; color: var(--aq-ink); font-size: .9rem; font-weight: 700; line-height: 1.25; white-space: nowrap; }
+	.cp-label .lock { margin-left: auto; color: var(--aq-muted); font-size: .75rem; }
+	.cp-input { position: relative; display: flex; align-items: center; }
+	.cp-input > i:first-child { position: absolute; left: .85rem; color: #8a9a94; font-size: .9rem; pointer-events: none; }
+	.cp-input input { width: 100%; min-width: 0; min-height: 48px; padding-left: 2.4rem !important; padding-right: 2.2rem !important; }
+	.cp-input--plain input { padding-left: .85rem !important; padding-right: .7rem !important; }
+	.cp-input .ok { display: block; width: auto; height: auto; padding: 0; border: 0; background: none !important; box-shadow: none; position: absolute; right: .8rem; color: var(--aq-primary); font-size: .9rem; opacity: 0; transform: scale(.6); transition: opacity .15s ease, transform .15s ease; pointer-events: none; }
+	.cp-field.is-ok .cp-input .ok { opacity: 1; transform: none; }
+	.cp-field.is-error input, .cp-field.is-error :global(input) { border-color: #d9534f !important; box-shadow: 0 0 0 3px rgba(217, 83, 79, .12) !important; }
+	.cp-msg { margin: 0; color: var(--aq-muted); font-size: .76rem; line-height: 1.45; }
+	.cp-msg:empty { display: none; }
+	.cp-msg.is-error { color: #b3261e; font-weight: 650; }
+	.cp-email :global(.email-field) { display: grid; gap: .32rem; }
+	.cp-email :global(.email-field label) { color: var(--aq-ink); font-size: .9rem; font-weight: 700; }
+
+	.cp-more { display: grid; gap: .6rem; min-width: 0; margin: 0; padding: .65rem .85rem .8rem; border: 1px solid #dcebe5; border-radius: 14px; background: #f6fbf9; }
+	.cp-more legend { display: flex; align-items: center; gap: .4rem; padding: 0 .35rem; color: var(--aq-ink); font-size: .88rem; font-weight: 800; }
+	.cp-more legend i { color: var(--aq-primary); }
+	.opt { padding: .08rem .45rem; border-radius: 999px; background: #eef2f0; color: #6b7a75; font-size: .68rem; font-weight: 750; }
+	.perk { flex: none; display: inline-block; width: auto !important; padding: .06rem .4rem; border-radius: 999px; background: #fff1e6; color: #b4500e; font-size: .64rem; font-weight: 750; line-height: 1.4; }
+	.cp-pair { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; align-items: start; }
+	.cp-locked { display: flex; align-items: center; gap: .4rem; min-height: 48px; margin: 0; padding: 0 .75rem; border: 1px dashed #d6dfda; border-radius: 12px; background: #fff; font-size: .9rem; font-weight: 600; }
+
+	.cp-foot { display: grid; gap: .6rem; }
+	.terms { display: flex !important; align-items: flex-start; gap: .55rem; font-size: .88rem; font-weight: 500 !important; line-height: 1.5; }
+	.terms input { flex: none; width: 1.15rem; height: 1.15rem; margin-top: .15rem; accent-color: var(--aq-primary); }
+	.cp-error { margin: 0; padding: .55rem .8rem; border: 1px solid #f3ceca; border-radius: 12px; background: #fff4f2; color: #a63228; font-size: .86rem; }
+	.cp-submit { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; width: 100%; min-height: 50px !important; font-size: 1rem; opacity: .78; transition: opacity .15s ease; }
+	.cp-submit.is-ready { opacity: 1; }
+	.cp-submit:disabled { cursor: wait; }
+	.cp-submit.is-loading i { animation: cp-spin .8s linear infinite; }
+	.cp-submit.is-loading i::before { content: '\f110'; }
+	@keyframes cp-spin { to { transform: rotate(360deg); } }
+
+	@media (max-width: 560px) {
+		:global(.account-hub--focus .account-content) { padding: 1rem .9rem 6.5rem !important; }
+		.cp-head .lead { margin-bottom: .3rem; }
+		.cp-form { gap: .6rem; }
+		.cp-more { padding: .55rem .75rem .7rem; }
+		.cp-pair .cp-label { font-size: .86rem; }
+		.perk { padding: 0 .35rem; font-size: .6rem; }
+		/* 儲存鈕固定在畫面底部，不用捲動也按得到 */
+		.cp-foot { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; padding: .65rem .9rem calc(.65rem + env(safe-area-inset-bottom)); border-top: 1px solid #e6ebe8; background: rgba(255,255,255,.97); box-shadow: 0 -6px 18px rgba(15,40,35,.08); }
+		.terms { font-size: .82rem; }
+		:global(.line-float) { display: none !important; } /* LINE 浮動鈕會蓋住儲存鈕 */
+	}
+	@media (prefers-reduced-motion: reduce) { .cp-input .ok, .cp-submit { transition: none; } .cp-submit.is-loading i { animation: none; } }
 </style>

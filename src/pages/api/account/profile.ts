@@ -61,6 +61,11 @@ export const PATCH: APIRoute = async (context) => {
 		return jsonError('Invalid JSON body');
 	}
 
+	// LINE 登入沒有真實 Email：完成會員資料時聯絡 Email 必填，否則訂單通知寄不出去
+	if (completeOnboarding && user.email.endsWith('@line-user.invalid') && !String(contactEmail ?? '').trim()) {
+		return jsonError('請填寫聯絡 Email，訂單與出貨通知會寄到這裡', 400);
+	}
+
 	try {
 		const customer = await updateCustomerProfile(user.id, {
 			displayName,
