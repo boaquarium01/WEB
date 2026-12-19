@@ -5,8 +5,9 @@ import server from '@astrojs/cloudflare/entrypoints/server';
 import { cancelExpiredUnpaidOrders } from './lib/services/admin-orders';
 import { runInRequestScope } from './lib/request-scope';
 import { runLoyaltyDaily } from './lib/services/loyalty';
+import { handleWatermark, WM_PREFIX, type WatermarkEnv } from './lib/watermark';
 
-type WorkerEnv = { HYPERDRIVE?: { connectionString: string } };
+type WorkerEnv = { HYPERDRIVE?: { connectionString: string } } & WatermarkEnv;
 
 /** 只有正式網域可被搜尋引擎收錄；測試站與 workers.dev 一律 noindex */
 const INDEXABLE_HOSTS = new Set(['boaquarium.com', 'www.boaquarium.com']);
@@ -14,6 +15,7 @@ const INDEXABLE_HOSTS = new Set(['boaquarium.com', 'www.boaquarium.com']);
 export default {
 	async fetch(request: Request, env: WorkerEnv, ctx: ExecutionContext) {
 		const url = new URL(request.url);
+		if (url.pathname.startsWith(WM_PREFIX)) return handleWatermark(request, env, ctx);
 		if (url.pathname === '/robots.txt' && !INDEXABLE_HOSTS.has(url.hostname)) {
 			return new Response('User-agent: *\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
 		}

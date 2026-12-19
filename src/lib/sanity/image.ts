@@ -68,14 +68,16 @@ export function buildDefaultSrc(source: SanityImageSource, width = 800): string 
  * （例如手機上 170px 寬的商品卡不必下載 1200px 的圖）。非 Sanity 網址回傳 undefined。
  */
 export function sanitySrcset(url: string | null | undefined, widths: readonly number[] = [320, 480, 720, 960]): string | undefined {
-  if (!url || !url.includes('cdn.sanity.io')) return undefined;
+  if (!url) return undefined;
+  const wm = url.startsWith('/wm/');
+  if (!wm && !url.includes('cdn.sanity.io')) return undefined;
   try {
     return widths
       .map((w) => {
-        const u = new URL(url);
+        const u = new URL(url, 'https://x.invalid');
         u.searchParams.set('w', String(w));
-        if (!u.searchParams.has('auto')) u.searchParams.set('auto', 'format');
-        return `${u.toString()} ${w}w`;
+        if (!wm && !u.searchParams.has('auto')) u.searchParams.set('auto', 'format');
+        return `${wm ? u.pathname + u.search : u.toString()} ${w}w`;
       })
       .join(', ');
   } catch {

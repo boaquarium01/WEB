@@ -1,5 +1,6 @@
 import { mergeSpecificationGallery } from './specification-media';
 import { urlForImage } from './client';
+import { toWatermarkUrl } from '../watermark';
 import type { ProductContent, SanityImageAsset, SanityProductDocument } from './types';
 
 const LIVE_CATEGORY_HINTS = [
@@ -19,7 +20,7 @@ const LIVE_CATEGORY_HINTS = [
 function imageToUrl(source: SanityImageAsset | null | undefined): string | null {
 	if (!source?.asset?._ref) return null;
 	try {
-		return urlForImage(source).width(1200).auto('format').url();
+		return toWatermarkUrl(urlForImage(source).width(1200).url());
 	} catch {
 		return null;
 	}
