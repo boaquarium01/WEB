@@ -155,7 +155,7 @@ const productJsonLd = {
 				saleStopped ? null : defaultSkuId && product.skus.some((sku) => sku.sellingPrice > 0) ? (
 					<form method="post" action="/api/cart/add" data-minimum-purchase={product.minimumPurchaseQuantity} data-base-price={defaultSku?.sellingPrice ?? product.sellingPrice} data-price-tiers={JSON.stringify(product.priceTiers)} class:list={['add-form', { 'is-unavailable': !defaultCanPurchase }]}>
 						<input type="hidden" name="returnTo" value={`/product/${product.slug}`} />
-						<p class="selected-variant-price" data-selected-price aria-live="polite">{defaultSku && defaultSku.sellingPrice > 0 ? formatPrice(defaultSku.sellingPrice) : '價格洽詢'}</p>
+						{(hasNamedVariants || product.skus.length > 1 || product.priceTiers.length > 0) && <p class="selected-variant-price" data-selected-price aria-live="polite">{defaultSku && defaultSku.sellingPrice > 0 ? formatPrice(defaultSku.sellingPrice) : '價格洽詢'}</p>}
 						{hasNamedVariants && <>
 							{product.specifications.map((specification) => <fieldset class="purchase-field spec-choice" data-spec-group={specification.id}>
 								<legend>{specification.name}</legend>
