@@ -38,7 +38,7 @@ export async function fetchSanityProductById(
 }
 
 export async function fetchSanityCategories(): Promise<
-	Array<{ _id: string; name: string; slug: string | null }>
+	Array<{ _id: string; name: string; slug: string | null; isLive?: boolean | null }>
 > {
 	return getSanityClient().fetch(ALL_CATEGORIES_QUERY);
 }

@@ -394,13 +394,13 @@ export async function getCatalogProductBySlug(
 }
 
 export async function listCatalogCategories(): Promise<
-	Array<{ slug: string; label: string }>
+	Array<{ slug: string; label: string; isLive?: boolean }>
 > {
 	try {
 		const cats = await fetchSanityCategories();
 		return cats
 			.filter((c) => Boolean(c.slug))
-			.map((c) => ({ slug: c.slug as string, label: c.name }));
+			.map((c) => ({ slug: c.slug as string, label: c.name, isLive: c.isLive === true }));
 	} catch (error) {
 		console.error('[Catalog] Sanity categories unavailable', error);
 		const pgMap = await loadOnlinePgRows();

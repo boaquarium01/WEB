@@ -56,7 +56,8 @@ export const ALL_CATEGORIES_QUERY = /* groq */ `
   *[_type == "category"] | order(orderRank asc, sortOrder asc, name asc) {
     _id,
     name,
-    "slug": slug.current
+    "slug": slug.current,
+    isLive
   }
 `;
 

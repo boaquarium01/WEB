@@ -5,6 +5,7 @@ import { listAdminSkus, updateSkuCommerceSettings } from '../../../../../lib/ser
 import { getAdminBasePath } from '../../../../../lib/admin/path';
 import { listInventoryMovements } from '../../../../../lib/services/inventory';
 import { listCatalogCategories } from '../../../../../lib/services/catalog';
+import { getSanityClient } from '../../../../../lib/sanity/client';
 import ProductListOptions from '../../../../../components/admin/ProductListOptions.astro';
 import { DEFAULT_PRODUCT_SORT, PRODUCT_SORT_OPTIONS, PRODUCT_STATUS_OPTIONS, type ProductSort, type ProductStatus } from '../../../../../lib/admin/product-list-options';
 
@@ -52,6 +53,9 @@ const categories = [
 	...cmsCategories.filter((item) => productCategorySlugs.has(item.slug)),
 	...[...productCategorySlugs].filter((slug) => !knownCategorySlugs.has(slug)).map((slug) => ({ slug, label: '其他分類' })),
 ];
+// 無圖片：主圖與相簿都沒有圖（只在選這個篩選時才查 Sanity）
+const noImageIds = new Set<string>(status === 'no-image' ? await getSanityClient().fetch<string[]>(`*[_type == "product" && !defined(image.asset) && count(gallery[defined(asset)]) == 0]._id`).catch(() => []) : []);
+const liveCategorySlugs = new Set(cmsCategories.filter((item) => item.isLive).map((item) => item.slug));
 const categoryLabels = new Map(cmsCategories.map((item) => [item.slug, item.label]));
 const filteredRows = rows.filter((row) => {
 	const matchesQuery = !needle || [row.productName, row.skuName, row.productType].some((value) => String(value ?? '').toLocaleLowerCase('zh-Hant').includes(needle));
@@ -62,7 +66,9 @@ const filteredRows = rows.filter((row) => {
 		|| (status === 'sellable' && row.saleEnabled)
 		|| (status === 'unsellable' && !row.saleEnabled)
 		|| (status === 'no-price' && row.sellingPrice <= 0)
-		|| (status === 'no-stock' && row.onHand === 0);
+		|| (status === 'no-stock' && row.onHand === 0)
+		|| (status === 'live' && liveCategorySlugs.has(row.productType))
+		|| (status === 'no-image' && noImageIds.has(row.sanityProductId));
 	return matchesQuery && (!category || row.productType === category) && matchesStatus;
 });
 const categoryOrder = new Map(cmsCategories.map((item, index) => [item.slug, index]));

@@ -2474,6 +2474,8 @@ const initialIsProduct = initialModel === 'product';
         if (selectedCategory) items = items.filter((x) => categoryId(x) === selectedCategory);
         const statusFilter = String(productStatusFilter.value ?? 'all');
         if (statusFilter === 'enabled') items = items.filter((x) => Boolean(x.enabled));
+        // 活體：分類設定為「活體／水草（僅限宅配）」
+        if (statusFilter === 'live') { const liveIds = new Set((state.categoryOptions ?? []).filter((c) => c?.isLive === true).map((c) => String(c.documentId ?? c.id ?? '').trim())); items = items.filter((x) => liveIds.has(categoryId(x))); }
         if (statusFilter === 'disabled') items = items.filter((x) => !Boolean(x.enabled));
         if (statusFilter === 'sellable') items = items.filter((x) => state.commerceSummary.get(kOf(x))?.canSell === true);
         if (statusFilter === 'unsellable') items = items.filter((x) => state.commerceSummary.has(kOf(x)) && state.commerceSummary.get(kOf(x))?.canSell === false);
@@ -2481,6 +2483,8 @@ const initialIsProduct = initialModel === 'product';
         if (statusFilter === 'no-price') items = items.filter((x) => state.commerceSummary.get(kOf(x))?.price == null);
         // 無庫存：庫存為 0（不限量不算）
         if (statusFilter === 'no-stock') items = items.filter((x) => state.commerceSummary.get(kOf(x))?.stock === 0);
+        // 無圖片：主圖與相簿都沒有圖
+        if (statusFilter === 'no-image') items = items.filter((x) => !x.image && !(Array.isArray(x._listThumbs) && x._listThumbs.length));
         items.sort((a, b) => {
           // 全部分類：先依分類下拉同順序（orderRank），再依分類內 sortOrder
           const catOrder = new Map(

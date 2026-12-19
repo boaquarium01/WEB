@@ -15,11 +15,13 @@ export const PRODUCT_SORT_OPTIONS = [
 export const PRODUCT_STATUS_OPTIONS = [
 	{ value: 'all', label: '全部狀態' },
 	{ value: 'enabled', label: '上架' },
+	{ value: 'live', label: '活體' },
 	{ value: 'disabled', label: '未上架' },
 	{ value: 'sellable', label: '販售' },
 	{ value: 'unsellable', label: '禁售' },
 	{ value: 'no-price', label: '無價格' },
 	{ value: 'no-stock', label: '無庫存' },
+	{ value: 'no-image', label: '無圖片' },
 ] as const;
 
 export type ProductSort = (typeof PRODUCT_SORT_OPTIONS)[number]['value'];
