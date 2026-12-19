@@ -281,15 +281,17 @@ const MAP_EMBED_URL =
             <button type="button" class="products-more-btn" popovertarget="home-category-sheet">想找什麼分類？<i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>
           </div>
           {/* 浮層選單（瀏覽器內建 popover）：不佔版面，點外面或按 Esc 可關閉 */}
-          <div id="home-category-sheet" class="category-sheet" popover aria-labelledby="home-category-title">
+          <div id="home-category-sheet" class="category-sheet" popover="manual" aria-labelledby="home-category-title">
+            <div class="category-sheet__panel">
             <div class="category-sheet__head">
-              <h3 id="home-category-title">想找什麼分類？</h3>
-              <button type="button" class="category-sheet__close" popovertarget="home-category-sheet" popovertargetaction="hide" aria-label="關閉分類選單"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+              <h3 id="home-category-title">選擇分類</h3>
+              <button type="button" class="category-sheet__close" popovertarget="home-category-sheet" popovertargetaction="hide" aria-label="收起分類選單"><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>
             </div>
             <nav class="category-sheet__list" aria-label="商品分類">
-              <a href="/products/1">全部商品</a>
-              {categories.map((c) => <a href={`/products/1?category=${encodeURIComponent(c.id)}`}>{c.label}</a>)}
+              <a href="/products/1" class="is-current">全部商品</a>
+              {categories.map((c, i) => <a href={`/products/1?category=${encodeURIComponent(c.id)}`} data-tone={String(Math.floor((i + 1) / 6) % 5)}>{c.label}</a>)}
             </nav>
+            </div>
           </div>
         </section>
       )}
@@ -431,6 +433,16 @@ const MAP_EMBED_URL =
     </button>
   </div>
 
+  <script>
+    // 分類選單：點暗色背景只收起選單，不會點到背景商品（背景點擊的目標是選單本身）
+    const categorySheet = document.getElementById('home-category-sheet');
+    if (categorySheet) {
+      categorySheet.addEventListener('click', (event) => {
+        if (event.target === categorySheet) { event.preventDefault(); categorySheet.hidePopover(); }
+      });
+      document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && categorySheet.matches(':popover-open')) categorySheet.hidePopover(); });
+    }
+  </script>
   <script>
     /* 評價：手機把第二排併到第一排；每排複製一份做無縫循環，慢速自動橫向捲動（第二排反向）；操作時暫停，3 秒後繼續 */
     {
@@ -2775,39 +2787,65 @@ const MAP_EMBED_URL =
     font-size: 0.75em;
   }
 
+  /* momo 式展開分類：從下方上滑、三欄膠囊、分組淡色底 */
+  /* 整個暗色區就是選單本身：點空白只會收起，不會點到背景 */
   .category-sheet {
     position: fixed;
-    inset: auto 0 0;
+    inset: 0;
+    display: none;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: rgba(18, 30, 29, 0.45);
+  }
+
+  .category-sheet:popover-open {
+    display: flex;
+    align-items: flex-end;
+  }
+
+  .category-sheet__panel {
+    position: relative;
     box-sizing: border-box;
     width: 100%;
     max-width: none;
-    max-height: 75dvh;
+    max-height: 88dvh;
     margin: 0;
-    padding: 8px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+    padding: 0 0 calc(18px + env(safe-area-inset-bottom, 0px));
     overflow-y: auto;
     overscroll-behavior: contain;
     border: 0;
     border-radius: 18px 18px 0 0;
-    background: var(--aq-sand);
+    background: #fff;
     color: var(--aq-ink);
     box-shadow: 0 -10px 40px rgba(26, 34, 33, 0.2);
   }
 
   .category-sheet::backdrop {
-    background: rgba(18, 30, 29, 0.45);
+    background: transparent;
   }
 
   .category-sheet__head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 6px;
+    padding: 6px 8px 6px 16px;
+    border-bottom: 1px solid var(--aq-line);
+    background: #fff;
   }
 
   .category-sheet__head h3 {
     margin: 0;
     font-size: 1.0625rem;
     font-weight: 700;
+    letter-spacing: 0.04em;
   }
 
   .category-sheet__close {
@@ -2815,7 +2853,6 @@ const MAP_EMBED_URL =
     place-items: center;
     width: 44px;
     height: 44px;
-    margin-right: -10px;
     border: 0;
     background: none;
     color: var(--aq-muted);
@@ -2824,31 +2861,41 @@ const MAP_EMBED_URL =
   }
 
   .category-sheet__list {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px 12px;
+    padding: 16px 16px 0;
   }
 
   .category-sheet__list a {
-    display: inline-flex;
+    --tone: #e6f0ee;
+    display: flex;
     align-items: center;
-    min-height: 40px;
-    padding: 0 13px;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0 6px;
     box-sizing: border-box;
-    border: 1px solid color-mix(in srgb, var(--aq-primary) 22%, transparent);
+    border: 1.5px solid transparent;
     border-radius: 999px;
-    background: #fff;
+    background: var(--tone);
     color: var(--aq-ink);
     font-size: 0.875rem;
-    font-weight: 600;
+    font-weight: 700;
+    line-height: 1.25;
+    text-align: center;
     text-decoration: none;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
 
-  .category-sheet__list a:first-child {
+  .category-sheet__list a[data-tone='1'] { --tone: #eef1ef; }
+  .category-sheet__list a[data-tone='2'] { --tone: #f5efe4; }
+  .category-sheet__list a[data-tone='3'] { --tone: #e2edeb; }
+  .category-sheet__list a[data-tone='4'] { --tone: #f2eee6; }
+
+  .category-sheet__list a.is-current {
     border-color: var(--aq-primary);
-    background: var(--aq-primary);
-    color: #fff;
+    background: #fff;
+    color: var(--aq-primary-dark);
   }
 
   .category-sheet a:focus-visible,
@@ -2858,27 +2905,35 @@ const MAP_EMBED_URL =
     outline-offset: 2px;
   }
 
+  .category-sheet__list a:active {
+    filter: brightness(0.95);
+  }
+
   @media (hover: hover) and (pointer: fine) {
-    .category-sheet__list a:not(:first-child):hover {
-      border-color: var(--aq-primary);
-      background: var(--aq-primary-soft);
+    .category-sheet__list a:not(.is-current):hover {
+      border-color: color-mix(in srgb, var(--aq-primary) 45%, transparent);
     }
   }
 
   @media (min-width: 768px) {
-    .category-sheet {
-      inset: 0;
-      width: min(620px, calc(100vw - 48px));
+    .category-sheet:popover-open {
+      align-items: center;
+      justify-content: center;
+    }
+    .category-sheet__panel {
+      width: min(640px, calc(100vw - 48px));
       height: fit-content;
       margin: auto;
-      padding: 14px 24px 26px;
+      padding: 0 0 24px;
       border-radius: 18px;
       box-shadow: 0 24px 60px rgba(26, 34, 33, 0.28);
     }
+    .category-sheet__head { padding-left: 24px; }
+    .category-sheet__list { padding: 18px 24px 0; }
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    .category-sheet:popover-open {
+    .category-sheet:popover-open .category-sheet__panel {
       animation: category-sheet-in 0.26s cubic-bezier(0.22, 1, 0.36, 1);
     }
   }
